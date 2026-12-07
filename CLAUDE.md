@@ -120,7 +120,7 @@ Görsel stil referansı: https://punktirha.com.tr (terminal + VHS havası; logo/
 - [x] Adım 2: Apps Script arka ucu (okuma/yazma uç noktaları, Settings okuma, kilit ve yayın tetikleyicileri). Kullanıcı Code.gs'i sheet'e yapıştırıp Deploy eder (FitLog README'deki adımlar). Test: `/exec` linki "ok" döner.
 - [x] Adım 3: PWA MVP (Bu Hafta ekranı, elle albüm girişi) + GitHub Pages yayını
 - [x] Adım 4: Linkten otomatik doldurma (iTunes, Spotify UPC, Odesli)
-- [ ] Adım 5: Sonuçlar ve Arşiv ekranları, Paylaş
+- [x] Adım 5: Sonuçlar ve Arşiv ekranları, Paylaş
 - [ ] Adım 6: README, arkadaşları dahil etme
 
 Her adımdan sonra commit at, kullanıcı test etmeden bir sonraki adıma geçme.
