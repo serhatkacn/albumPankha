@@ -93,7 +93,7 @@ Tasarım: koyu tema, büyük kapaklar, zorunlu alan yalnızca link, "heves kırm
 ## Yol haritası
 
 - [x] Adım 1: Sheet şema v4
-- [ ] Adım 2: Apps Script arka ucu (okuma/yazma uç noktaları, Settings okuma, kilit ve yayın tetikleyicileri). Kullanıcı Code.gs'i sheet'e yapıştırıp Deploy eder (FitLog README'deki adımlar). Test: `/exec` linki "ok" döner.
+- [x] Adım 2: Apps Script arka ucu (okuma/yazma uç noktaları, Settings okuma, kilit ve yayın tetikleyicileri). Kullanıcı Code.gs'i sheet'e yapıştırıp Deploy eder (FitLog README'deki adımlar). Test: `/exec` linki "ok" döner.
 - [ ] Adım 3: PWA MVP (Bu Hafta ekranı, elle albüm girişi) + GitHub Pages yayını
 - [ ] Adım 4: Linkten otomatik doldurma (iTunes, Spotify UPC, Odesli)
 - [ ] Adım 5: Sonuçlar ve Arşiv ekranları, Paylaş
