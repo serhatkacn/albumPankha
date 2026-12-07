@@ -1,7 +1,7 @@
 // Çevrimdışı destek: uygulamanın kendi dosyaları telefonda saklanır, AlbumLog internetsiz de açılır.
 // Google'daki sunucuya giden istekler asla saklanmaz (doğrudan ağa gider).
 // Dosyalar değişince CACHE adındaki sürümü artır.
-const CACHE = 'albumlog-v4';
+const CACHE = 'albumlog-v5';
 const SHELL = [
   './', 'index.html', 'style.css', 'api.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -20,11 +20,12 @@ self.addEventListener('activate', e => {
 });
 
 // Aynı sitedeki GET istekleri: önce ağ (güncellemeler hemen görünsün), olmazsa önbellek.
+// cache: 'no-cache' → tarayıcının kendi önbelleği (GitHub Pages 10 dk tutar) yerine sunucuya sorar.
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
