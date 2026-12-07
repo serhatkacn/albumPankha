@@ -31,7 +31,8 @@ button { cursor: pointer; }
   padding: calc(10px + var(--safe-t)) 16px 10px;
   background: var(--bar); border-bottom: 1px solid #222;
 }
-.brand { color: var(--yellow); font-size: 18px; font-weight: 700; letter-spacing: -1px; }
+.brand { display: flex; align-items: center; gap: 8px; color: var(--yellow); font-size: 18px; font-weight: 700; letter-spacing: -1px; }
+.brand img { display: block; border-radius: 50%; filter: drop-shadow(0 0 4px rgba(0, 255, 102, 0.45)); }
 .ghost { background: none; border: 0; color: var(--muted); padding: 4px 0; }
 
 main { padding: 14px 16px calc(90px + var(--safe-b)); max-width: 640px; margin: 0 auto; }

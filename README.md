@@ -1,4 +1,6 @@
-# AlbumLog
+<p align="center"><img src="web/icons/icon-512.png" alt="AlbumLog" width="120"></p>
+
+<h1 align="center">AlbumLog</h1>
 
 Arkadaş grubu için haftalık albüm dinleme takibi. Herkes hafta başında o hafta dinleyeceği albümleri planlar, hafta boyunca dinleyip işaretler, hafta bitince karne kendiliğinden yayınlanır.
 
