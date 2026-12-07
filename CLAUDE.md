@@ -86,7 +86,11 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 1. 🎧 **Bu Hafta:** aşamaya göre değişir (Planla / Dinle / Son işaretleme). Link yapıştır → kapaklı kart. Karta dokun → Done; isteğe bağlı 5 emojili puan. Üstte herkesin ilerlemesi (Deniz 2/3).
 2. 📢 **Sonuçlar:** varsayılan geçen hafta; hafta seçiciyle eski karneler; Paylaş düğmesi.
-3. 📚 **Arşiv:** herkesin tüm kayıtları; kişi/hafta/tür filtresi; kapak grid ↔ liste.
+3. 📚 **Arşiv:** herkesin tüm kayıtları; kapak grid ↔ liste; arama kutusu (albüm/sanatçı).
+   - Sırala (artan/azalan): dinleme tarihi, kayıt tarihi (created_at), hafta, puan, çıkış yılı, albüm A-Z, sanatçı A-Z, tür.
+   - Filtre: kişi, tür, durum, plan içi/bonus, puan (puansız dahil), hafta aralığı, dinleme tarihi aralığı, çıkış yılı aralığı.
+   - Filtre ve sıralama tarayıcıda yapılır (getArchive tüm kayıtları bir kez getirir); seçimler hatırlanır. Aktif filtreler silinebilir etiket olarak üstte görünür.
+   - Bu Hafta ekranındaki kartlar da sıralanabilir (eklenme, sanatçı, durum).
 
 Tasarım: koyu tema, büyük kapaklar, zorunlu alan yalnızca link, "heves kırmayan" sade akış. Kodlamadan önce ekranların taslağını göster.
 
