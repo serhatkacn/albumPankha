@@ -117,10 +117,8 @@ function switchTab(tab) {
   $$('#deck .vb').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   if (tab === 'week') return loadWeek();
-  const title = tab === 'results' ? 'sonuçlar' : 'arşiv';
-  $('#view').innerHTML = `
-    <h2>${title}</h2>
-    <div class="empty">[ YAKINDA ]<br><span class="s">Bu ekran Adım 5'te geliyor.</span></div>`;
+  if (tab === 'results') return loadResults();
+  return loadArchive();
 }
 
 // ---------- giriş ----------
@@ -358,7 +356,7 @@ function renderWeek() {
   if (goPrev) goPrev.addEventListener('click', () => { state.week = clock.prevWeek; loadWeek(); });
   $('#sortSel').addEventListener('change', e => { pref.set('weekSort', e.target.value); renderWeek(); });
   $('#addBtn').addEventListener('click', () => showAddSheet(isPlan, isFuture));
-  $$('[data-log]').forEach(el => el.addEventListener('click', () => showLog(el.dataset.log)));
+  $$('[data-log]').forEach(el => el.addEventListener('click', () => showLog(d.logs.find(l => l.log_id === el.dataset.log), { peers: d.logs, phase: d.phase, refresh: () => loadWeek(true) })));
 }
 
 // ---------- albüm ekle ----------
@@ -479,6 +477,7 @@ function showAddSheet(isPlan, isFuture) {
       const r = await Api.addLog(log);
       closeSheet();
       toast(inPlan ? 'Plana eklendi.' : 'Bonus eklendi.');
+      state.archive = null;
       (r.warnings || []).forEach(w => toast(w, true));
       await loadWeek(true);
     });
@@ -515,14 +514,24 @@ async function loadTracks(log, body) {
   } catch { hint.textContent = ''; }
 }
 
-function showLog(logId) {
-  const d = state.weekData;
-  const log = d.logs.find(l => l.log_id === logId);
+const albumKey = l => (String(l.album || '').trim() + '|' + String(l.artist || '').trim()).toLowerCase();
+
+/** Tüm kayıtlar (Arşiv ve albüm geçmişi için); oturum boyunca saklanır, değişiklikte sıfırlanır. */
+async function ensureArchive(force = false) {
+  if (state.archive && !force) return state.archive;
+  const r = await Api.getArchive();
+  state.archive = r.logs;
+  pref.set('archiveLogs', r.logs);
+  return state.archive;
+}
+
+/** Albüm detayı. ctx: { peers: aynı haftanın kayıtları, phase: haftanın aşaması (bilinmiyorsa null), refresh } */
+function showLog(log, ctx) {
   if (!log) return;
   const me = state.meta.me.name;
   const mineLog = same(log.user, me);
-  const key = l => (String(l.album).trim() + '|' + String(l.artist).trim()).toLowerCase();
-  const friends = d.logs.filter(l => l.log_id !== log.log_id && key(l) === key(log) && key(l) !== '|');
+  const friends = (ctx.peers || []).filter(l => l.log_id !== log.log_id && normWeekLabel(l.week) === normWeekLabel(log.week) && albumKey(l) === albumKey(log) && albumKey(l) !== '|');
+  const link = platformLink(log);
 
   const head = `
     <div class="sheet-head">
@@ -532,22 +541,26 @@ function showLog(logId) {
         <div class="y">${esc(log.artist || '–')}</div>
         ${metaLine(log) ? `<div class="m s">${metaLine(log)}</div>` : ''}
         <div class="m xs">${esc(log.week)} · ${log.in_plan === 'Yes' ? 'plan' : 'bonus'}${mineLog ? '' : ' · ' + esc(log.user)}</div>
-        ${platformLink(log).url ? `<a class="g xs" href="${esc(platformLink(log).url)}" target="_blank" rel="noopener">&gt; ${platformLink(log).label}</a>` : ''}
+        ${link.url ? `<a class="g xs" href="${esc(link.url)}" target="_blank" rel="noopener">&gt; ${link.label}</a>` : ''}
       </div>
     </div>
-    ${friends.length ? `<div class="m s" style="margin-top:10px">${friends.map(f => `${esc(f.user)}: ${STATUS_TR[f.status] || esc(f.status)}`).join(' · ')}</div>` : ''}`;
+    ${friends.length ? `<div class="m s" style="margin-top:10px">${friends.map(f => `${esc(f.user)}: ${STATUS_TR[f.status] || esc(f.status)}`).join(' · ')}</div>` : ''}
+    <div class="m s" id="history" style="margin-top:6px"></div>`;
+  const dates = `<p class="m xs" style="margin-top:12px">kayıt: ${esc(log.created_at || '–')}${log.listened_date ? ' · dinleme: ' + esc(String(log.listened_date).slice(0, 10)) : ''}${log.updated_at && log.updated_at !== log.created_at ? ' · son değişiklik: ' + esc(log.updated_at) : ''}</p>`;
 
   if (!mineLog) {
-    openSheet(`${head}
+    const body = openSheet(`${head}
       <h2>durum</h2><div>${STATUS_TR[log.status] || esc(log.status)}${log.rating ? ' · ' + esc(log.rating) : ''}</div>
       ${log.fav_track ? `<h2>favori parça</h2><div>${esc(log.fav_track)}</div>` : ''}
-      ${log.notes ? `<h2>not</h2><div>${esc(log.notes)}</div>` : ''}`);
+      ${log.notes ? `<h2>not</h2><div>${esc(log.notes)}</div>` : ''}
+      ${dates}`);
+    fillHistory(log, body);
     return;
   }
 
   const ratings = (state.meta.ratings || []).slice().sort((a, b) => a.score - b.score);
   const draft = { status: log.status, rating: log.rating || '' };
-  const canRemove = log.in_plan !== 'Yes' || d.phase === 'plan';
+  const canRemove = log.in_plan !== 'Yes' || ctx.phase === 'plan';
   const statuses = (log.in_plan === 'Yes' ? ['Planned'] : []).concat(['Listening', 'Done', 'Skipped']);
 
   const body = openSheet(`${head}
@@ -562,7 +575,7 @@ function showLog(logId) {
     <label class="field"><span>dinleme tarihi</span><input id="fDate" type="date" value="${esc(String(log.listened_date || '').slice(0, 10))}"></label>
     <button class="btn" id="saveBtn">&gt; KAYDET</button>
     ${canRemove ? `<button class="btn danger" id="removeBtn">&gt; ${log.in_plan === 'Yes' ? 'PLANDAN ÇIKAR' : 'KAYDI SİL'}</button>` : ''}
-    <p class="m xs" style="margin-top:12px">kayıt: ${esc(log.created_at || '–')}${log.updated_at && log.updated_at !== log.created_at ? ' · son değişiklik: ' + esc(log.updated_at) : ''}</p>`);
+    ${dates}`);
 
   $$('[data-status]', body).forEach(b => b.addEventListener('click', () => {
     draft.status = b.dataset.status;
@@ -574,7 +587,14 @@ function showLog(logId) {
   }));
 
   loadTracks(log, body);
+  fillHistory(log, body);
 
+  const after = async msg => {
+    closeSheet();
+    toast(msg);
+    state.archive = null;
+    await ctx.refresh();
+  };
   const save = async (btn, extra) => {
     const changes = {};
     const next = Object.assign({
@@ -588,10 +608,8 @@ function showLog(logId) {
     if (!Object.keys(changes).length) { closeSheet(); return; }
     await busy(btn, async () => {
       const r = await Api.updateLog(log.log_id, changes);
-      closeSheet();
-      toast(changes.status === 'Done' ? 'Bitti! ' + (log.album || '') : 'Kaydedildi.');
       (r.warnings || []).forEach(w => toast(w, true));
-      await loadWeek(true);
+      await after(changes.status === 'Done' ? 'Bitti! ' + (log.album || '') : 'Kaydedildi.');
     });
   };
   const doneBtn = $('#doneBtn', body);
@@ -602,11 +620,363 @@ function showLog(logId) {
     if (!confirm(`"${log.album || log.link}" ${log.in_plan === 'Yes' ? 'planından çıkarılsın mı?' : 'silinsin mi?'}`)) return;
     await busy(removeBtn, async () => {
       await Api.removeLog(log.log_id);
-      closeSheet();
-      toast('Çıkarıldı.');
-      await loadWeek(true);
+      await after('Çıkarıldı.');
     });
   });
+}
+
+/** Aynı kişinin aynı albümle başka haftalardaki kayıtları: "49/26 bıraktı · 51/26 done" */
+async function fillHistory(log, body) {
+  try {
+    const all = await ensureArchive();
+    if (!body.isConnected) return;
+    const mine = all.filter(l => same(l.user, log.user) && albumKey(l) === albumKey(log) && albumKey(l) !== '|')
+      .sort((a, b) => weekStart(normWeekLabel(a.week)) - weekStart(normWeekLabel(b.week)));
+    if (mine.length < 2) return;
+    $('#history', body).innerHTML = 'geçmiş: ' + mine.map(l => {
+      const t = `${esc(l.week)} ${STATUS_TR[l.status] || esc(l.status)}`;
+      return l.log_id === log.log_id ? `<b class="y" style="font-weight:400">${t}</b>` : t;
+    }).join(' · ');
+  } catch { /* geçmiş gösterilemezse sorun değil */ }
+}
+
+/** "1/27" → "01/27" */
+function normWeekLabel(w) {
+  const m = /^(\d{1,2})\/(\d{2})$/.exec(String(w || '').trim());
+  return m ? m[1].padStart(2, '0') + '/' + m[2] : String(w || '');
+}
+
+// ---------- sonuçlar ----------
+async function loadResults(week) {
+  const cacheKey = 'results.' + (week || 'last');
+  const cached = pref.get(cacheKey, null);
+  if (cached) { state.results = cached; renderResults(); }
+  else $('#view').innerHTML = '<p class="loading">yükleniyor</p>';
+  try {
+    const r = await Api.getResults(week);
+    if (state.tab !== 'results') return;
+    state.results = r;
+    pref.set(cacheKey, r);
+    renderResults();
+  } catch (err) {
+    if (err.data.auth === false) return showLogin();
+    if (err.data.weeks) { state.results = { week: null, weeks: err.data.weeks }; renderResults(err.message); }
+    else toast(err.message, true);
+  }
+}
+
+function renderResults(note) {
+  const r = state.results;
+  const clock = state.meta.clock;
+  if (!r.week) {
+    const next = clock.prevPhase === 'closed' ? clock.deadlines.publish : clock.prevDeadlines.publish;
+    $('#view').innerHTML = `
+      <h2>sonuçlar</h2>
+      <div class="empty">${note ? esc(note) : 'Henüz yayınlanmış karne yok.'}<br><span class="s">Sıradaki karne: ${esc(fmtMoment(next))}</span></div>`;
+    return;
+  }
+  const weeks = r.weeks || [];
+  const i = weeks.indexOf(r.week);
+  const older = weeks[i + 1], newer = i > 0 ? weeks[i - 1] : null;
+  const s = r.summary || {};
+  const rows = (r.results || []).slice().sort((a, b) =>
+    (Number(b.pct === '' ? -1 : b.pct) - Number(a.pct === '' ? -1 : a.pct)) || (b.total_done - a.total_done) || String(a.user).localeCompare(String(b.user), 'tr'));
+  const pct = v => v === '' || v === null || v === undefined ? '–' : Math.round(Number(v) * 100);
+
+  $('#view').innerHTML = `
+    <div class="weeks">
+      <button class="pill" id="olderBtn" ${older ? '' : 'disabled'} style="flex:0 0 44px">‹</button>
+      <div class="pill static on" style="flex:1"><span class="y">${esc(r.week)}</span> <span class="xs">· ${esc(weekRange(r.week))}</span></div>
+      <button class="pill" id="newerBtn" ${newer ? '' : 'disabled'} style="flex:0 0 44px">›</button>
+    </div>
+    <div class="m xs center" style="margin-top:4px">[YAYINLANDI] ${esc(fmtMoment(s.published_at))}</div>
+
+    ${s.album_of_week ? `
+      <div class="alert" style="display:flex;gap:12px;align-items:center;margin-top:12px">
+        <div class="cover" style="width:84px;flex:none;border:2px solid var(--green)">${s.artwork_url ? `<img src="${esc(s.artwork_url)}" alt="">` : '◉'}</div>
+        <div style="min-width:0">
+          <div class="g" style="font-weight:700">HAFTANIN ALBÜMÜ</div>
+          <div style="color:var(--text)">${esc(s.album_of_week)}</div>
+          <div class="y">${esc(s.artist)}</div>
+          <div class="m xs">${esc(s.finishers)} kişi bitirdi${Number(s.tie_count) > 1 ? ` · ${esc(s.tie_count)} albüm eşitti, kurayla seçildi` : ''}</div>
+        </div>
+      </div>` : `<div class="empty">Bu hafta bitirilen albüm yok.</div>`}
+
+    ${award('en çok bitiren', s.most_done)}
+    ${award('hedefi en iyi tutturan', s.best_hit)}
+    ${award('kaçıranlar', [s.missed, s.no_goal ? 'hedef girmeyen: ' + s.no_goal : ''].filter(Boolean).join('<br>'), true)}
+
+    <h2>karne</h2>
+    <table class="report">
+      <tr><th>kişi</th><th>hedef</th><th>plan</th><th>bonus</th><th>%</th></tr>
+      ${rows.map(x => `<tr class="${same(x.user, state.meta.me.name) ? 'me' : ''}">
+        <td>${esc(x.user)}</td><td>${x.target ? esc(x.target) : '<span class="m">–</span>'}</td>
+        <td>${esc(x.done_in_plan)}</td><td>${esc(x.bonus)}</td>
+        <td class="${x.hit === 'Yes' ? 'g' : ''}">${pct(x.pct)}</td></tr>`).join('')}
+    </table>
+
+    <button class="btn" id="shareBtn">&gt; WHATSAPP'TA PAYLAŞ</button>`;
+
+  if (older) $('#olderBtn').addEventListener('click', () => loadResults(older));
+  if (newer) $('#newerBtn').addEventListener('click', () => loadResults(newer));
+  $('#shareBtn').addEventListener('click', shareResults);
+}
+
+function award(title, value, isHtml = false) {
+  return `<div class="card" style="padding:8px 10px;margin-top:8px">
+    <div class="y s">&gt; ${title}</div>
+    <div>${value ? (isHtml ? value.split('<br>').map(esc).join('<br>') : esc(value)) : '<span class="m">–</span>'}</div></div>`;
+}
+
+async function shareResults() {
+  const r = state.results, s = r.summary || {};
+  const url = location.origin + location.pathname.replace(/index\.html$/, '');
+  const lines = [
+    `📢 AlbumLog · ${r.week} karnesi`,
+    s.album_of_week ? `💿 Haftanın albümü: ${s.album_of_week} · ${s.artist} (${s.finishers} kişi)` : '',
+    s.most_done ? `🏆 En çok bitiren: ${s.most_done}` : '',
+    s.best_hit ? `🎯 Hedefi en iyi tutturan: ${s.best_hit}` : '',
+    s.missed ? `😅 Kaçıranlar: ${s.missed}` : '',
+    s.no_goal ? `${s.missed ? '   ' : '😅 '}Hedef girmeyen: ${s.no_goal}` : '',
+    url,
+  ].filter(Boolean);
+  const text = lines.join('\n');
+  if (navigator.share) {
+    try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') toast('Paylaşılamadı.', true); }
+  } else {
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  }
+}
+
+// ---------- arşiv ----------
+const SORTS = [
+  ['listened', 'dinleme tarihi'], ['created', 'kayıt tarihi'], ['week', 'hafta'], ['rating', 'puan'],
+  ['year', 'çıkış yılı'], ['album', 'albüm A-Z'], ['artist', 'sanatçı A-Z'], ['genre', 'tür'],
+];
+const ARCHIVE_DEFAULT = {
+  q: '', sort: 'listened', dir: 'desc', view: 'grid',
+  f: { users: [], genres: [], statuses: [], plan: '', ratings: [], weekFrom: '', weekTo: '', dateFrom: '', dateTo: '', yearFrom: '', yearTo: '' },
+};
+const archivePref = () => {
+  const p = pref.get('archive', null) || {};
+  return Object.assign({}, ARCHIVE_DEFAULT, p, { f: Object.assign({}, ARCHIVE_DEFAULT.f, p.f || {}) });
+};
+
+async function loadArchive(force = false) {
+  if (!state.archive) state.archive = force ? null : pref.get('archiveLogs', null);
+  if (state.archive) renderArchive();
+  else $('#view').innerHTML = '<p class="loading">yükleniyor</p>';
+  try {
+    await ensureArchive(true);
+    if (state.tab === 'archive') renderArchive();
+  } catch (err) {
+    if (err.data.auth === false) return showLogin();
+    toast(err.message, true);
+  }
+}
+
+const scoreOf = label => { const r = (state.meta.ratings || []).find(x => x.label === label); return r ? r.score : 0; };
+
+function filterArchive(logs, p) {
+  const f = p.f;
+  const q = p.q.trim().toLocaleLowerCase('tr');
+  const ws = w => weekStart(normWeekLabel(w));
+  return logs.filter(l => {
+    if (q && ![l.album, l.artist, l.user].some(v => String(v || '').toLocaleLowerCase('tr').includes(q))) return false;
+    if (f.users.length && !f.users.some(u => same(u, l.user))) return false;
+    if (f.genres.length && !f.genres.some(g => same(g, l.genre))) return false;
+    if (f.statuses.length && !f.statuses.includes(l.status)) return false;
+    if (f.plan && l.in_plan !== f.plan) return false;
+    if (f.ratings.length && !f.ratings.includes(scoreOf(l.rating))) return false;
+    if (f.weekFrom && !(ws(l.week) >= ws(f.weekFrom))) return false;
+    if (f.weekTo && !(ws(l.week) <= ws(f.weekTo))) return false;
+    const d = String(l.listened_date || '').slice(0, 10);
+    if (f.dateFrom && !(d && d >= f.dateFrom)) return false;
+    if (f.dateTo && !(d && d <= f.dateTo)) return false;
+    const y = Number(l.release_year) || 0;
+    if (f.yearFrom && !(y && y >= +f.yearFrom)) return false;
+    if (f.yearTo && !(y && y <= +f.yearTo)) return false;
+    return true;
+  });
+}
+
+function sortArchive(logs, p) {
+  const get = {
+    listened: l => String(l.listened_date || '').slice(0, 10),
+    created: l => String(l.created_at || ''),
+    week: l => weekStart(normWeekLabel(l.week)) || '',
+    rating: l => scoreOf(l.rating) || '',
+    year: l => Number(l.release_year) || '',
+    album: l => String(l.album || '').toLocaleLowerCase('tr'),
+    artist: l => String(l.artist || '').toLocaleLowerCase('tr'),
+    genre: l => String(l.genre || '').toLocaleLowerCase('tr'),
+  }[p.sort] || (l => '');
+  const dir = p.dir === 'asc' ? 1 : -1;
+  return logs.slice().sort((a, b) => {
+    const x = get(a), y = get(b);
+    if (x === '' && y !== '') return 1;            // boş değerler hep sonda
+    if (y === '' && x !== '') return -1;
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr');
+    return c * dir || String(b.created_at).localeCompare(String(a.created_at));
+  });
+}
+
+function activeFilters(p) {
+  const f = p.f, out = [];
+  f.users.forEach(u => out.push([u, x => { x.f.users = x.f.users.filter(v => v !== u); }]));
+  f.genres.forEach(g => out.push([g, x => { x.f.genres = x.f.genres.filter(v => v !== g); }]));
+  f.statuses.forEach(st => out.push([STATUS_TR[st], x => { x.f.statuses = x.f.statuses.filter(v => v !== st); }]));
+  if (f.plan) out.push([f.plan === 'Yes' ? 'plan içi' : 'bonus', x => { x.f.plan = ''; }]);
+  f.ratings.forEach(sc => out.push([sc ? 'puan ' + sc : 'puansız', x => { x.f.ratings = x.f.ratings.filter(v => v !== sc); }]));
+  if (f.weekFrom || f.weekTo) out.push([`hafta ${f.weekFrom || '…'}→${f.weekTo || '…'}`, x => { x.f.weekFrom = x.f.weekTo = ''; }]);
+  if (f.dateFrom || f.dateTo) out.push([`dinleme ${f.dateFrom || '…'}→${f.dateTo || '…'}`, x => { x.f.dateFrom = x.f.dateTo = ''; }]);
+  if (f.yearFrom || f.yearTo) out.push([`yıl ${f.yearFrom || '…'}→${f.yearTo || '…'}`, x => { x.f.yearFrom = x.f.yearTo = ''; }]);
+  return out;
+}
+
+// "2026-12-07 12:00" → "07.12.26 12:00", "2026-12-07" → "07.12.26"
+function shortDate(v) {
+  const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  if (!m) return v ? String(v) : '–';
+  return `${m[3]}.${m[2]}.${m[1].slice(2)}${m[4] ? ' ' + m[4] : ''}`;
+}
+
+function renderArchive() {
+  const p = archivePref();
+  const sortLabel = (SORTS.find(x => x[0] === p.sort) || SORTS[0])[1];
+  $('#view').innerHTML = `
+    <input id="aq" type="search" placeholder="ara: albüm, sanatçı, kişi" value="${esc(p.q)}" autocomplete="off">
+    <div class="toolbar arch">
+      <button class="link-btn" id="filterBtn">filtre ${activeFilters(p).length ? '[' + activeFilters(p).length + ']' : ''}</button>
+      <button class="link-btn y" id="sortBtn">${p.dir === 'asc' ? '↑' : '↓'} ${sortLabel}</button>
+      <button class="ghost" id="viewBtn" aria-label="Görünümü değiştir">${p.view === 'grid' ? '☰ liste' : '▦ grid'}</button>
+    </div>
+    <div id="chips">${activeFilters(p).map(([label], i) => `<button class="pill on" data-chip="${i}">${esc(label)} ×</button>`).join('')}</div>
+    <div class="m s" id="acount" style="margin-top:6px"></div>
+    <div id="alist"></div>`;
+
+  const update = mut => { const x = archivePref(); mut(x); pref.set('archive', x); };
+  let t;
+  $('#aq').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { update(x => { x.q = e.target.value; }); renderArchiveList(); }, 200); });
+  $('#filterBtn').addEventListener('click', showFilterSheet);
+  $('#sortBtn').addEventListener('click', showFilterSheet);
+  $('#viewBtn').addEventListener('click', () => { update(x => { x.view = x.view === 'grid' ? 'list' : 'grid'; }); renderArchive(); });
+  $$('[data-chip]').forEach(b => b.addEventListener('click', () => {
+    const fn = activeFilters(archivePref())[+b.dataset.chip][1];
+    update(fn);
+    renderArchive();
+  }));
+  renderArchiveList();
+}
+
+function renderArchiveList() {
+  const p = archivePref();
+  const all = state.archive || [];
+  const list = sortArchive(filterArchive(all, p), p);
+  $('#acount').textContent = `${list.length} kayıt${list.length !== all.length ? ` (toplam ${all.length})` : ''}`;
+  const status = l => `<span class="${l.status === 'Done' ? 'g' : 'm'}">${l.in_plan === 'Yes' ? '' : 'bonus · '}${STATUS_TR[l.status] || esc(l.status)}</span>`;
+  const sub = l => [l.week, l.release_year, l.rating ? `"${l.rating}"` : ''].filter(Boolean).map(esc).join(' · ');
+  if (!list.length) {
+    $('#alist').innerHTML = `<div class="empty">${all.length ? 'Bu filtrelere uyan kayıt yok.' : 'Henüz hiç kayıt yok.'}</div>`;
+    return;
+  }
+  $('#alist').innerHTML = p.view === 'grid'
+    ? `<div class="grid">${list.map(l => `
+        <button class="album ${l.status === 'Done' ? 'done' : l.status === 'Skipped' ? 'skipped' : ''}" data-alog="${esc(l.log_id)}">
+          ${coverHtml(l)}
+          <div class="name">${esc(l.album || l.link)}</div>
+          <div class="artist">${esc(l.artist || '–')}</div>
+          <div class="meta">${esc(l.user)} · ${sub(l)}</div>
+          <div class="state">${status(l)}</div>
+        </button>`).join('')}</div>`
+    : list.map(l => `
+        <div class="line-item" data-alog="${esc(l.log_id)}" role="button" tabindex="0">
+          <div class="mini">${l.artwork_url ? `<img src="${esc(l.artwork_url)}" alt="" loading="lazy">` : ''}</div>
+          <div class="txt">
+            <div>${esc(l.album || l.link)}</div>
+            <div class="y s">${esc(l.artist || '–')}</div>
+            <div class="m xs">${esc(l.user)} · ${sub(l)}</div>
+            <div class="m xs">kayıt ${esc(shortDate(l.created_at))}${l.listened_date ? ' · dinl. ' + esc(shortDate(String(l.listened_date).slice(0, 10))) : ''}</div>
+          </div>
+          <span class="s">${status(l)}</span>
+        </div>`).join('');
+  $$('[data-alog]').forEach(el => el.addEventListener('click', () => {
+    const log = all.find(l => l.log_id === el.dataset.alog);
+    showLog(log, { peers: all, phase: null, refresh: () => loadArchive(true) });
+  }));
+}
+
+function showFilterSheet() {
+  const draft = archivePref();
+  const all = state.archive || [];
+  const users = Array.from(new Set((state.meta.users || []).map(u => u.name).concat(all.map(l => l.user)))).filter(Boolean);
+  const genreCount = {};
+  all.forEach(l => { if (l.genre) genreCount[l.genre] = (genreCount[l.genre] || 0) + 1; });
+  const genres = Object.keys(genreCount).sort((a, b) => genreCount[b] - genreCount[a] || a.localeCompare(b, 'tr'));
+  const weeks = Array.from(new Set(all.map(l => normWeekLabel(l.week)))).sort((a, b) => weekStart(a) - weekStart(b));
+  const ratings = (state.meta.ratings || []).slice().sort((a, b) => a.score - b.score);
+
+  const pill = (group, value, label, on) => `<button type="button" class="pill ${on ? 'on' : ''}" data-g="${group}" data-v="${esc(value)}">${esc(label)}</button>`;
+  const weekOpts = sel => `<option value="">…</option>` + weeks.map(w => `<option ${w === sel ? 'selected' : ''}>${w}</option>`).join('');
+
+  const body = openSheet(`
+    <div class="toolbar" style="margin-top:0;padding-right:30px"><h2 style="margin:0">sırala</h2><button class="link-btn" id="resetBtn" style="padding:0">sıfırla</button></div>
+    <div>${SORTS.map(([k, label]) => pill('sort', k, label + (draft.sort === k ? (draft.dir === 'asc' ? ' ↑' : ' ↓') : ''), draft.sort === k)).join('')}</div>
+    <p class="m xs">seçili olana tekrar dokununca yön değişir</p>
+    <h2>kişi</h2><div>${users.map(u => pill('users', u, u, draft.f.users.includes(u))).join('')}</div>
+    ${genres.length ? `<h2>tür</h2><div>${genres.map(g => pill('genres', g, g, draft.f.genres.includes(g))).join('')}</div>` : ''}
+    <h2>durum</h2><div>${['Done', 'Listening', 'Planned', 'Skipped'].map(st => pill('statuses', st, STATUS_TR[st], draft.f.statuses.includes(st))).join('')}</div>
+    <h2>plan</h2><div>${pill('plan', 'Yes', 'plan içi', draft.f.plan === 'Yes')}${pill('plan', 'No', 'bonus', draft.f.plan === 'No')}</div>
+    <h2>puan</h2><div>${ratings.map(r => pill('ratings', r.score, r.score + ' · ' + r.label, draft.f.ratings.includes(r.score))).join('')}${pill('ratings', 0, 'puansız', draft.f.ratings.includes(0))}</div>
+    <h2>aralık</h2>
+    <div class="row"><label class="field"><span>hafta: başlangıç</span><select id="wf">${weekOpts(draft.f.weekFrom)}</select></label>
+      <label class="field"><span>bitiş</span><select id="wt">${weekOpts(draft.f.weekTo)}</select></label></div>
+    <div class="row"><label class="field"><span>dinleme: başlangıç</span><input type="date" id="df" value="${esc(draft.f.dateFrom)}"></label>
+      <label class="field"><span>bitiş</span><input type="date" id="dt" value="${esc(draft.f.dateTo)}"></label></div>
+    <div class="row"><label class="field"><span>çıkış yılı: en erken</span><input type="number" inputmode="numeric" id="yf" placeholder="1990" value="${esc(draft.f.yearFrom)}"></label>
+      <label class="field"><span>en geç</span><input type="number" inputmode="numeric" id="yt" placeholder="2026" value="${esc(draft.f.yearTo)}"></label></div>
+    <button class="btn" id="applyBtn"></button>`);
+
+  const read = () => {
+    draft.f.weekFrom = $('#wf', body).value; draft.f.weekTo = $('#wt', body).value;
+    draft.f.dateFrom = $('#df', body).value; draft.f.dateTo = $('#dt', body).value;
+    draft.f.yearFrom = $('#yf', body).value.trim(); draft.f.yearTo = $('#yt', body).value.trim();
+  };
+  const count = () => { read(); $('#applyBtn', body).textContent = `> ${filterArchive(all, draft).length} KAYDI GÖSTER`; };
+  $$('[data-g]', body).forEach(b => b.addEventListener('click', () => {
+    const g = b.dataset.g, raw = b.dataset.v, v = g === 'ratings' ? +raw : raw;
+    if (g === 'sort') {
+      if (draft.sort === v) draft.dir = draft.dir === 'asc' ? 'desc' : 'asc';
+      else { draft.sort = v; draft.dir = ['album', 'artist', 'genre'].includes(v) ? 'asc' : 'desc'; }
+      $$('[data-g=sort]', body).forEach(x => {
+        const k = x.dataset.v, label = (SORTS.find(s => s[0] === k) || [])[1];
+        x.classList.toggle('on', k === draft.sort);
+        x.textContent = label + (k === draft.sort ? (draft.dir === 'asc' ? ' ↑' : ' ↓') : '');
+      });
+    } else if (g === 'plan') {
+      draft.f.plan = draft.f.plan === v ? '' : v;
+      $$('[data-g=plan]', body).forEach(x => x.classList.toggle('on', x.dataset.v === draft.f.plan));
+    } else {
+      const arr = draft.f[g];
+      const i = arr.indexOf(v);
+      if (i >= 0) arr.splice(i, 1); else arr.push(v);
+      b.classList.toggle('on', i < 0);
+    }
+    count();
+  }));
+  $$('select, input', body).forEach(el => el.addEventListener('change', count));
+  $('#resetBtn', body).addEventListener('click', () => {
+    pref.set('archive', Object.assign({}, ARCHIVE_DEFAULT, { q: draft.q, view: draft.view }));
+    closeSheet();
+    renderArchive();
+  });
+  $('#applyBtn', body).addEventListener('click', () => {
+    read();
+    pref.set('archive', draft);
+    closeSheet();
+    renderArchive();
+  });
+  count();
 }
 
 boot();

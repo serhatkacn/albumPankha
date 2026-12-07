@@ -68,7 +68,7 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 - 🏆 En çok bitiren: plan içi + bonus Done toplamı.
 - 🎯 Hedefi en iyi tutturan: done_in_plan / target. Eşitlikte büyük hedef kazanır.
-- 😅 Kaçıranlar: hedefi tutturamayanlar + hedef girmeyenler (şakacı dil, utandırıcı değil).
+- 😅 Kaçıranlar: hedefi tutturamayanlar + hedef girmeyenler. Düz yazılır (ör. "Deniz (1/3)"), şakacı cümle YOK.
 - 💿 Haftanın albümü: o hafta en çok kişinin Done yaptığı albüm. Eşitlikte eşit olanlardan rastgele biri; seçim yayın anında bir kez yapılır ve Weeks'e yazılır.
 - Sonuç ekranında WhatsApp grubu için "Paylaş" düğmesi (Web Share API).
 - En yüksek puanlı albüm ödülü YOK.

@@ -233,11 +233,26 @@ function getResults_(body) {
   const summary = published.filter(function (r) { return normWeek_(get_(weeks, r, 'week')) === week; })[0];
   if (!summary) return { ok: false, weeks: list, error: week + ' haftasının karnesi henüz yayınlanmadı.' };
   const results = table_('Results');
+  const sum = asObj_(weeks, summary);
+  // Haftanın albümünün kapağı ve linkleri: o haftanın kayıtlarından
+  if (sum.album_of_week) {
+    const logs = table_('Logs');
+    const hit = logs.rows.filter(function (r) {
+      return normWeek_(get_(logs, r, 'week')) === week && sameText_(get_(logs, r, 'album'), sum.album_of_week) &&
+        sameText_(get_(logs, r, 'artist'), sum.artist);
+    }).sort(function (a, b) { return (get_(logs, b, 'artwork_url') ? 1 : 0) - (get_(logs, a, 'artwork_url') ? 1 : 0); })[0];
+    if (hit) {
+      sum.artwork_url = get_(logs, hit, 'artwork_url');
+      sum.apple_url = get_(logs, hit, 'apple_url');
+      sum.spotify_url = get_(logs, hit, 'spotify_url');
+      sum.link = get_(logs, hit, 'link');
+    }
+  }
   return {
     ok: true,
     week: week,
     weeks: list,
-    summary: asObj_(weeks, summary),
+    summary: sum,
     results: results.rows
       .filter(function (r) { return normWeek_(get_(results, r, 'week')) === week; })
       .map(function (r) { return asObj_(results, r); })
