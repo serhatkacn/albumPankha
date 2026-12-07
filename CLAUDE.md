@@ -91,6 +91,8 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
    - Filtre: kişi, tür, durum, plan içi/bonus, puan (puansız dahil), hafta aralığı, dinleme tarihi aralığı, çıkış yılı aralığı.
    - Filtre ve sıralama tarayıcıda yapılır (getArchive tüm kayıtları bir kez getirir); seçimler hatırlanır. Aktif filtreler silinebilir etiket olarak üstte görünür.
    - Bu Hafta ekranındaki kartlar da sıralanabilir (eklenme, sanatçı, durum).
+   - Her kayıtta kayıt tarihi (created_at) ve dinleme tarihi (listened_date) görünür.
+   - Aynı albüm farklı haftalarda ayrı kayıttır; eski kayıt kendiliğinden değiştirilmez (bir hafta bıraktı, sonra bitirdi ikisi de görünür). Albüm detayında o albümün kişideki geçmişi listelenir (ör. 49/26 bıraktı · 51/26 done).
 
 Tasarım: koyu tema, büyük kapaklar, zorunlu alan yalnızca link, "heves kırmayan" sade akış. Kodlamadan önce ekranların taslağını göster.
 
