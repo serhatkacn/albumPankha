@@ -104,6 +104,14 @@ Görsel stil referansı: https://punktirha.com.tr (terminal + VHS havası; logo/
 - Alt menü VHS kaset çalar düğmeleri gibi (seçili olan yeşil çerçeveli).
 - Albüm kartında kapak + albüm + sanatçı + yıl · tür + parça sayısı; detayda ayrıca aynı albümü dinleyen arkadaşlar.
 
+## Geliştirme araçları (yayına girmez)
+
+- `node tools/dev/test-backend.js`: Code.gs'i sahte Apps Script ortamında uçtan uca test eder (gerçek sheet'e dokunmaz).
+- `node tools/dev/server.js`: web/'i sunar, `/api`'yi sahte sheet üzerinde Code.gs ile cevaplar. Aç: `http://localhost:8787/index.html?api=/api` (`?api=` sekme kapanana kadar hatırlanır). `/__time?t=ISO&tick=1` sahte saati ayarlar ve tetikleyiciyi çalıştırır, `/__sheet` sahte sheet'i gösterir.
+- `node tools/make-icons.js`: web/icons/ simgelerini yeniden çizer.
+- Canlı /exec linki `web/api.js` içindeki `API_URL`'de.
+- web/ dosyaları değişince `web/sw.js`'teki `CACHE` sürümünü artır, yoksa telefonlar eski dosyayı gösterebilir.
+
 ## Yol haritası
 
 - [x] Adım 1: Sheet şema v4
