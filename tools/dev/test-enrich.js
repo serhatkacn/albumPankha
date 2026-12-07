@@ -52,6 +52,13 @@ assert.ok(r.apple_url.includes('1781316864'));
 r = enrich('https://open.spotify.com/album/4m2880jivSbbyEGAKfITCa');
 show(r);
 
+// Albüm aramasında çıkmayan albüm: single'a değil, parça aramasıyla asıl albüme eşleşmeli
+r = enrich('https://open.spotify.com/intl-tr/album/0aVN6rMKthfuAdDXn8RTXf?si=x');
+show(r);
+assert.strictEqual(r.album, 'Skinty Fia');
+assert.strictEqual(r.track_count, 10);
+assert.ok(r.artwork_url);
+
 // Hatalı link
 r = enrich('https://example.com/x');
 assert.strictEqual(r.ok, false);

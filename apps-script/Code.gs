@@ -565,15 +565,24 @@ function appleFrom_(col, results) {
   };
 }
 
-/** Spotify'dan gelen albümü Apple'da adla arar; ad ve sanatçı tutmazsa kabul etmez. */
+/**
+ * Spotify'dan gelen albümü Apple'da adla arar; ad, sanatçı ve parça sayısı tutmazsa kabul etmez.
+ * Albüm araması bazı albümleri hiç döndürmediği için parça araması da yapılır (parçaların albümleri aday olur).
+ */
 function appleSearch_(sp) {
-  const term = encodeURIComponent((sp.album + ' ' + sp.artist).slice(0, 100));
+  const term = encodeURIComponent((cleanTitle_(sp.album) + ' ' + sp.artist).slice(0, 100));
   const countries = ['tr', 'us'];
   for (let i = 0; i < countries.length; i++) {
-    const d = httpJson_('https://itunes.apple.com/search?term=' + term + '&entity=album&limit=15&country=' + countries[i]);
-    const best = bestMatch_(sp, (d && d.results || []).map(function (r) {
-      return { id: r.collectionId, album: r.collectionName, artist: r.artistName, trackCount: r.trackCount, year: String(r.releaseDate || '').slice(0, 4) };
-    }));
+    const seen = {}, candidates = [];
+    ['album', 'song'].forEach(function (entity) {
+      const d = httpJson_('https://itunes.apple.com/search?term=' + term + '&entity=' + entity + '&limit=' + (entity === 'song' ? 50 : 25) + '&country=' + countries[i]);
+      (d && d.results || []).forEach(function (r) {
+        if (!r.collectionId || seen[r.collectionId]) return;
+        seen[r.collectionId] = true;
+        candidates.push({ id: r.collectionId, album: r.collectionName, artist: r.collectionArtistName || r.artistName, trackCount: r.trackCount, year: String(r.releaseDate || '').slice(0, 4) });
+      });
+    });
+    const best = bestMatch_(sp, candidates);
     if (best) return appleLookup_('id=' + best.id, countries[i]);
   }
   return null;
@@ -669,6 +678,8 @@ function bestMatch_(target, candidates) {
     const nameScore = n === tName ? 4 : (n && tName && (n.indexOf(tName) >= 0 || tName.indexOf(n) >= 0)) ? 2 : 0;
     const artistScore = a === tArtist ? 4 : (a && tArtist && (a.indexOf(tArtist) >= 0 || tArtist.indexOf(a) >= 0)) ? 2 : 0;
     if (!nameScore || !artistScore) return;
+    // 10 parçalık albüme karşı 1 parçalık single gibi: parça sayısı yarıdan azsa aynı albüm değildir
+    if (target.trackCount >= 4 && c.trackCount && +c.trackCount <= target.trackCount / 2) return;
     const score = nameScore + artistScore +
       (target.trackCount && +c.trackCount === +target.trackCount ? 1 : 0) +
       (target.year && c.year === target.year ? 1 : 0);
