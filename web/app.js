@@ -6,7 +6,6 @@ const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
-const RATING_EMOJI = ['😖', '😕', '🙂', '😍', '🤯'];   // puan 1..5
 const STATUS_TR = { Planned: 'planlı', Listening: 'dinleniyor', Done: 'done', Skipped: 'bıraktı' };
 const DAYS_TR = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -266,11 +265,6 @@ function sortLogs(list) {
   return copy;
 }
 
-function ratingOf(label) {
-  const r = (state.meta.ratings || []).find(x => x.label === label);
-  return r ? r.score : 0;
-}
-
 function coverHtml(log, cls = 'cover') {
   const img = log.artwork_url ? `<img src="${esc(log.artwork_url)}" alt="" loading="lazy">` : '◉';
   return `<div class="${cls}">${img}</div>`;
@@ -334,14 +328,14 @@ function renderWeek() {
       </select>
     </div>
     ${mine.length ? `<div class="grid">${sortLogs(mine).map(l => {
-      const score = ratingOf(l.rating);
       const cls = l.status === 'Done' ? 'done' : l.status === 'Skipped' ? 'skipped' : '';
       return `<button class="album ${cls}" data-log="${esc(l.log_id)}">
-        <div class="cover">${l.artwork_url ? `<img src="${esc(l.artwork_url)}" alt="" loading="lazy">` : '◉'}${score ? `<span class="badge">${RATING_EMOJI[score - 1]}</span>` : ''}</div>
+        <div class="cover">${l.artwork_url ? `<img src="${esc(l.artwork_url)}" alt="" loading="lazy">` : '◉'}</div>
         <div class="name">${esc(l.album || l.link)}</div>
         <div class="artist">${esc(l.artist || '–')}</div>
         ${metaLine(l) ? `<div class="meta">${metaLine(l)}</div>` : ''}
         <div class="state ${l.status === 'Done' ? 'g' : 'm'}">${l.in_plan === 'Yes' ? '' : 'bonus · '}${STATUS_TR[l.status] || esc(l.status)}</div>
+        ${l.rating ? `<div class="meta">"${esc(l.rating)}"</div>` : ''}
       </button>`;
     }).join('')}</div>`
     : `<div class="empty">${isPlan ? 'Bu hafta ne dinleyeceksin? İlk albümünü ekle.' : 'Bu hafta kaydın yok.'}</div>`}
@@ -368,9 +362,14 @@ function renderWeek() {
 }
 
 // ---------- albüm ekle ----------
+const LINK_RE = /(open\.spotify\.com|spotify\.link|spotify:album:|music\.apple\.com|itunes\.apple\.com)/i;
+
 function showAddSheet(isPlan, isFuture) {
   const d = state.weekData;
   let inPlan = isPlan;
+  let found = null;        // linkten gelen bilgiler
+  let pending = null;      // süren arama
+  let lastLink = '';
   const genres = (state.meta.genres || []).map(g => `<option value="${esc(g.genre)}">`).join('');
   const body = openSheet(`
     <h2 style="margin-top:0">${esc(d.week)} · albüm ekle</h2>
@@ -379,31 +378,104 @@ function showAddSheet(isPlan, isFuture) {
       <button type="button" class="pill" data-plan="No">bonus (bitirdim)</button></div>` : ''}
     ${!isPlan ? `<div class="alert">Plan kilitli: bu albüm bonus olarak eklenir, hedefini etkilemez ama "en çok bitiren"e sayılır.</div>` : ''}
     <form id="addForm">
-      <label class="field"><span>albüm</span><input id="fAlbum" autocomplete="off" placeholder="GNX"></label>
-      <label class="field"><span>sanatçı</span><input id="fArtist" autocomplete="off" placeholder="Kendrick Lamar"></label>
-      <label class="field"><span>link (isteğe bağlı)</span><input id="fLink" type="url" inputmode="url" autocomplete="off" placeholder="https://open.spotify.com/album/…"></label>
-      <label class="field"><span>tür (isteğe bağlı)</span><input id="fGenre" list="genreList" autocomplete="off" placeholder="Hip-Hop/Rap"><datalist id="genreList">${genres}</datalist></label>
-      <p class="m xs">Linkten otomatik doldurma (kapak, yıl, parça listesi) Adım 4'te geliyor.</p>
+      <label class="field"><span>spotify ya da apple music linki</span>
+        <input id="fLink" type="url" inputmode="url" autocomplete="off" placeholder="https://open.spotify.com/album/…"></label>
+      ${navigator.clipboard && navigator.clipboard.readText ? `<button type="button" class="link-btn" id="pasteBtn">panodan yapıştır</button>` : ''}
+      <div id="preview"></div>
+      <button type="button" class="link-btn" id="manualBtn">linkim yok, elle gireceğim</button>
+      <div id="manual" hidden>
+        <label class="field"><span>albüm</span><input id="fAlbum" autocomplete="off" placeholder="GNX"></label>
+        <label class="field"><span>sanatçı</span><input id="fArtist" autocomplete="off" placeholder="Kendrick Lamar"></label>
+        <label class="field"><span>tür (isteğe bağlı)</span><input id="fGenre" list="genreList" autocomplete="off" placeholder="Hip-Hop/Rap"><datalist id="genreList">${genres}</datalist></label>
+      </div>
       <div class="err" id="addErr"></div>
       <button class="btn" type="submit">&gt; EKLE</button>
     </form>`);
+
+  const preview = $('#preview', body), manual = $('#manual', body), errEl = $('#addErr', body);
+  const showManual = () => {
+    manual.hidden = false;
+    $('#manualBtn', body).hidden = true;
+    if (found) {
+      $('#fAlbum', body).value = found.album || '';
+      $('#fArtist', body).value = found.artist || '';
+      $('#fGenre', body).value = found.genre || '';
+    }
+  };
+
+  const lookup = link => {
+    link = link.trim();
+    if (link === lastLink) return pending;
+    lastLink = link;
+    found = null;
+    errEl.textContent = '';
+    if (manual.hidden) $('#manualBtn', body).hidden = false;
+    if (!link) { preview.innerHTML = ''; return null; }
+    if (!LINK_RE.test(link)) { preview.innerHTML = `<p class="m s">Spotify ya da Apple Music albüm linki yapıştır.</p>`; return null; }
+    preview.innerHTML = '<p class="loading" style="margin:12px 0">albüm aranıyor</p>';
+    pending = Api.enrich(link).then(r => {
+      if (lastLink !== link) return;
+      found = r;
+      preview.innerHTML = `
+        <div class="card sheet-head" style="padding:8px;margin-top:10px">
+          ${coverHtml({ artwork_url: r.artwork_url })}
+          <div style="min-width:0">
+            <div class="t1">${esc(r.album)}</div>
+            <div class="y">${esc(r.artist)}</div>
+            <div class="m s">${metaLine(r)}</div>
+            ${r.tracks && r.tracks.length ? `<div class="m xs">${r.tracks.length} parçalık liste hazır</div>` : ''}
+          </div>
+        </div>
+        <button type="button" class="link-btn" id="fixBtn">yanlış albüm mü? düzelt</button>`;
+      $('#fixBtn', body).addEventListener('click', showManual);
+      $('#manualBtn', body).hidden = true;
+      if (!manual.hidden) showManual();
+    }).catch(err => {
+      if (lastLink !== link) return;
+      preview.innerHTML = `<div class="alert warn">${esc(err.message)}</div>`;
+      showManual();
+    }).finally(() => { if (lastLink === link) pending = null; });
+    return pending;
+  };
+
+  const linkInput = $('#fLink', body);
+  let timer;
+  linkInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => lookup(linkInput.value), 500); });
+  linkInput.addEventListener('paste', () => setTimeout(() => lookup(linkInput.value), 0));
+  const pasteBtn = $('#pasteBtn', body);
+  if (pasteBtn) pasteBtn.addEventListener('click', async () => {
+    try { linkInput.value = (await navigator.clipboard.readText()).trim(); lookup(linkInput.value); }
+    catch { linkInput.focus(); toast('Panoya erişilemedi; linki kutuya yapıştır.', true); }
+  });
+  $('#manualBtn', body).addEventListener('click', showManual);
   $$('[data-plan]', body).forEach(b => b.addEventListener('click', () => {
     inPlan = b.dataset.plan === 'Yes';
     $$('[data-plan]', body).forEach(x => x.classList.toggle('on', x === b));
   }));
-  $('#fAlbum', body).focus();
+  linkInput.focus();
+
   $('#addForm', body).addEventListener('submit', async e => {
     e.preventDefault();
-    const log = {
-      week: d.week,
-      in_plan: inPlan ? 'Yes' : 'No',
-      album: $('#fAlbum', body).value.trim(),
-      artist: $('#fArtist', body).value.trim(),
-      link: $('#fLink', body).value.trim(),
-      genre: $('#fGenre', body).value.trim(),
-    };
-    if (!log.album && !log.link) { $('#addErr', body).textContent = 'Albüm adı ya da link yaz.'; return; }
-    await busy($('#addForm button[type=submit]', body), async () => {
+    const submit = $('#addForm button[type=submit]', body);
+    await busy(submit, async () => {
+      if (pending) await pending.catch(() => {});
+      const link = linkInput.value.trim();
+      const log = { week: d.week, in_plan: inPlan ? 'Yes' : 'No', link };
+      if (found) {
+        Object.assign(log, {
+          album: found.album, artist: found.artist, genre: found.genre, genre_type: found.genre ? 'Apple' : '',
+          apple_url: found.apple_url, spotify_url: found.spotify_url, artwork_url: found.artwork_url,
+          release_year: found.release_year, track_count: found.track_count,
+        });
+      }
+      if (!manual.hidden) {
+        log.album = $('#fAlbum', body).value.trim();
+        log.artist = $('#fArtist', body).value.trim();
+        const g = $('#fGenre', body).value.trim();
+        if (!found || g !== found.genre) log.genre_type = 'Custom';
+        log.genre = g;
+      }
+      if (!log.album) { errEl.textContent = link ? 'Albüm bulunamadı; adını elle yaz.' : 'Link yapıştır ya da albüm adını yaz.'; showManual(); return; }
       const r = await Api.addLog(log);
       closeSheet();
       toast(inPlan ? 'Plana eklendi.' : 'Bonus eklendi.');
@@ -413,7 +485,36 @@ function showAddSheet(isPlan, isFuture) {
   });
 }
 
+/** Kullanıcının kendi platformundaki link; yoksa o platformda arama linki. */
+function platformLink(log) {
+  const spotifyUser = /spotify/i.test(state.meta.me.platform || '');
+  const q = encodeURIComponent([log.album, log.artist].filter(Boolean).join(' '));
+  if (spotifyUser) {
+    const url = log.spotify_url || (/spotify/i.test(log.link) ? log.link : '');
+    return { url: url || (q ? 'https://open.spotify.com/search/' + q : ''), label: url ? "spotify'da aç" : "spotify'da ara" };
+  }
+  const url = log.apple_url || (/apple\.com/i.test(log.link) ? log.link : '');
+  return { url: url || (q ? 'https://music.apple.com/search?term=' + q : ''), label: url ? "apple music'te aç" : "apple music'te ara" };
+}
+
 // ---------- albüm detayı ----------
+/** Favori parça için parça listesini linkten getirir; gelirse yazı kutusu açılır listeye dönüşür. */
+async function loadTracks(log, body) {
+  const link = log.apple_url || log.spotify_url || log.link;
+  if (!link) return;
+  const hint = $('#favHint', body);
+  hint.textContent = 'parça listesi yükleniyor…';
+  try {
+    const r = await Api.enrich(link);
+    if (!body.isConnected || !r.tracks || !r.tracks.length) { hint.textContent = ''; return; }
+    const cur = $('#fFav', body).value;
+    const opts = [''].concat(r.tracks);
+    if (cur && opts.indexOf(cur) < 0) opts.push(cur);
+    $('#favWrap', body).innerHTML = `<select id="fFav">${opts.map(t => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>${t ? esc(t) : '– seç –'}</option>`).join('')}</select>`;
+    hint.textContent = '';
+  } catch { hint.textContent = ''; }
+}
+
 function showLog(logId) {
   const d = state.weekData;
   const log = d.logs.find(l => l.log_id === logId);
@@ -431,15 +532,14 @@ function showLog(logId) {
         <div class="y">${esc(log.artist || '–')}</div>
         ${metaLine(log) ? `<div class="m s">${metaLine(log)}</div>` : ''}
         <div class="m xs">${esc(log.week)} · ${log.in_plan === 'Yes' ? 'plan' : 'bonus'}${mineLog ? '' : ' · ' + esc(log.user)}</div>
-        ${log.link ? `<a class="g xs" href="${esc(log.link)}" target="_blank" rel="noopener">&gt; aç</a>` : ''}
+        ${platformLink(log).url ? `<a class="g xs" href="${esc(platformLink(log).url)}" target="_blank" rel="noopener">&gt; ${platformLink(log).label}</a>` : ''}
       </div>
     </div>
     ${friends.length ? `<div class="m s" style="margin-top:10px">${friends.map(f => `${esc(f.user)}: ${STATUS_TR[f.status] || esc(f.status)}`).join(' · ')}</div>` : ''}`;
 
   if (!mineLog) {
-    const score = ratingOf(log.rating);
     openSheet(`${head}
-      <h2>durum</h2><div>${STATUS_TR[log.status] || esc(log.status)}${score ? ' · ' + RATING_EMOJI[score - 1] + ' ' + esc(log.rating) : ''}</div>
+      <h2>durum</h2><div>${STATUS_TR[log.status] || esc(log.status)}${log.rating ? ' · ' + esc(log.rating) : ''}</div>
       ${log.fav_track ? `<h2>favori parça</h2><div>${esc(log.fav_track)}</div>` : ''}
       ${log.notes ? `<h2>not</h2><div>${esc(log.notes)}</div>` : ''}`);
     return;
@@ -455,9 +555,9 @@ function showLog(logId) {
     <h2>durum</h2>
     <div class="status-row">${statuses.map(s => `<button type="button" class="pill ${s === draft.status ? 'on' : ''}" data-status="${s}">${STATUS_TR[s]}</button>`).join('')}</div>
     <h2>puan <span class="m xs">(isteğe bağlı)</span></h2>
-    <div class="ratings">${ratings.map(r => `<button type="button" data-rating="${esc(r.label)}" class="${r.label === draft.rating ? 'on' : ''}" aria-label="${esc(r.label)}">${RATING_EMOJI[r.score - 1] || r.score}</button>`).join('')}</div>
-    <div class="m s rating-label" id="ratingLabel">${esc(draft.rating)}</div>
-    <label class="field"><span>favori parça</span><input id="fFav" value="${esc(log.fav_track)}" autocomplete="off"></label>
+    <div class="ratings">${ratings.map(r => `<button type="button" data-rating="${esc(r.label)}" class="${r.label === draft.rating ? 'on' : ''}"><span class="sc">${r.score}</span>${esc(r.label)}</button>`).join('')}</div>
+    <label class="field"><span>favori parça</span><span id="favWrap" style="display:block;margin:0;color:inherit;font-size:inherit"><input id="fFav" value="${esc(log.fav_track)}" autocomplete="off"></span></label>
+    <div class="m xs" id="favHint"></div>
     <label class="field"><span>not</span><textarea id="fNotes">${esc(log.notes)}</textarea></label>
     <label class="field"><span>dinleme tarihi</span><input id="fDate" type="date" value="${esc(String(log.listened_date || '').slice(0, 10))}"></label>
     <button class="btn" id="saveBtn">&gt; KAYDET</button>
@@ -471,15 +571,16 @@ function showLog(logId) {
   $$('[data-rating]', body).forEach(b => b.addEventListener('click', () => {
     draft.rating = draft.rating === b.dataset.rating ? '' : b.dataset.rating;   // tekrar dokununca kaldırır
     $$('[data-rating]', body).forEach(x => x.classList.toggle('on', x.dataset.rating === draft.rating));
-    $('#ratingLabel', body).textContent = draft.rating;
   }));
+
+  loadTracks(log, body);
 
   const save = async (btn, extra) => {
     const changes = {};
     const next = Object.assign({
       status: draft.status,
       rating: draft.rating,
-      fav_track: $('#fFav', body).value.trim(),
+      fav_track: String($('#fFav', body).value).trim(),
       notes: $('#fNotes', body).value.trim(),
       listened_date: $('#fDate', body).value,
     }, extra || {});

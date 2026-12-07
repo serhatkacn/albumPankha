@@ -56,7 +56,7 @@ function doPost(e) {
       case 'removeLog':  return json_(removeLog_(body, me));
       case 'getResults': return json_(getResults_(body));
       case 'getArchive': return json_(getArchive_(body));
-      case 'enrich':     return json_({ ok: false, error: 'Linkten otomatik doldurma Adım 4\'te gelecek.' });
+      case 'enrich':     return json_(enrich_(body));
       default:           return json_({ ok: false, error: 'Bilinmeyen istek: ' + action });
     }
   } catch (err) {
@@ -451,6 +451,253 @@ function ensureGenre_(genre, type, user) {
   const t = table_('Genres');
   if (t.rows.some(function (r) { return sameText_(get_(t, r, 'genre'), genre); })) return;
   appendRow_(t, { genre: genre, type: type, added_by: type === 'Apple' ? '' : user });
+}
+
+// ---------- linkten otomatik doldurma ----------
+// Tek bilgi kaynağı Apple (iTunes) kataloğu: albüm, sanatçı, tür, kapak, yıl, parça sayısı, parça listesi.
+// Spotify linki: Spotify API (Script Properties'te SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET varsa) → UPC →
+// iTunes lookup?upc. API yoksa ya da çalışmazsa Spotify'ın açık albüm sayfası okunur, Apple'da adla aranır.
+// Apple linki: iTunes lookup; Spotify API varsa Spotify'da aranıp spotify_url bulunur.
+
+const ENRICH_CACHE_SECONDS = 6 * 60 * 60;
+
+function enrich_(body) {
+  const link = String(body.link || '').trim();
+  if (!link) return { ok: false, error: 'Link boş.' };
+  const cache = CacheService.getScriptCache();
+  const key = 'enrich:' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link, Utilities.Charset.UTF_8));
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const out = enrichLink_(link);
+  if (out.ok) cache.put(key, JSON.stringify(out), ENRICH_CACHE_SECONDS);
+  return out;
+}
+
+function enrichLink_(link) {
+  const src = parseMusicLink_(link);
+  if (!src) return { ok: false, error: 'Bu bir Spotify ya da Apple Music albüm linki değil.' };
+  let apple = null, spotify = null;
+
+  if (src.platform === 'apple') {
+    apple = appleLookup_('id=' + src.id, src.country);
+    if (!apple) return { ok: false, error: 'Apple Music\'te bu albüm bulunamadı.' };
+    spotify = spotifySearch_(apple);
+  } else {
+    spotify = spotifyAlbum_(src.id);
+    if (!spotify) return { ok: false, error: 'Spotify albümü okunamadı. Albüm adını elle yazabilirsin.' };
+    if (spotify.upc) apple = appleLookup_('upc=' + spotify.upc, 'tr');
+    if (!apple) apple = appleSearch_(spotify);
+  }
+
+  const main = apple || spotify;
+  return {
+    ok: true,
+    album: main.album,
+    artist: main.artist,
+    genre: apple ? apple.genre : '',
+    artwork_url: (apple && apple.artwork) || (spotify && spotify.artwork) || '',
+    release_year: main.year || (spotify && spotify.year) || '',
+    track_count: main.trackCount || (spotify && spotify.trackCount) || '',
+    tracks: apple && apple.tracks.length ? apple.tracks : (spotify ? spotify.tracks : []),
+    apple_url: apple ? apple.url : '',
+    spotify_url: spotify ? spotify.url : '',
+    source: (src.platform === 'apple' ? 'apple' : 'spotify' + (spotify.viaApi ? '-api' : '-page')) + (apple ? '+itunes' : '')
+  };
+}
+
+/** Albüm linkinden platform ve kimlik. Kısa spotify.link adresleri açılır. */
+function parseMusicLink_(link) {
+  let m = link.match(/(?:music|itunes)\.apple\.com\/(?:([a-z]{2})\/)?album\/(?:[^\/?#]+\/)?(?:id)?(\d+)/i);
+  if (m) return { platform: 'apple', id: m[2], country: (m[1] || 'tr').toLowerCase() };
+  m = link.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?album\/([A-Za-z0-9]{22})/) || link.match(/spotify:album:([A-Za-z0-9]{22})/);
+  if (m) return { platform: 'spotify', id: m[1] };
+  if (/^https?:\/\/(spotify\.link|spotify\.app\.link)\//i.test(link)) {
+    const r = http_(link, { followRedirects: false });
+    const loc = r && (r.headers.Location || r.headers.location);
+    if (loc && loc !== link) return parseMusicLink_(loc);
+  }
+  return null;
+}
+
+function http_(url, opts) {
+  try {
+    const r = UrlFetchApp.fetch(url, Object.assign({ muteHttpExceptions: true }, opts || {}));
+    return { code: r.getResponseCode(), text: r.getContentText(), headers: r.getHeaders() };
+  } catch (e) {
+    return null;
+  }
+}
+
+function httpJson_(url, opts) {
+  const r = http_(url, opts);
+  if (!r || r.code !== 200) return null;
+  try { return JSON.parse(r.text); } catch (e) { return null; }
+}
+
+// ----- Apple / iTunes -----
+
+/** query: "id=…" ya da "upc=…". Önce linkin ülkesi, sonra TR, sonra US mağazası denenir. */
+function appleLookup_(query, country) {
+  const countries = [country, 'tr', 'us'].filter(function (c, i, a) { return c && a.indexOf(c) === i; });
+  for (let i = 0; i < countries.length; i++) {
+    const d = httpJson_('https://itunes.apple.com/lookup?' + query + '&entity=song&limit=200&country=' + countries[i]);
+    const results = d && d.results ? d.results : [];
+    const col = results.filter(function (r) { return r.wrapperType === 'collection'; })[0];
+    if (col) return appleFrom_(col, results);
+  }
+  return null;
+}
+
+function appleFrom_(col, results) {
+  const tracks = results
+    .filter(function (r) { return r.wrapperType === 'track' && r.kind === 'song'; })
+    .sort(function (a, b) { return (a.discNumber - b.discNumber) || (a.trackNumber - b.trackNumber); })
+    .map(function (r) { return r.trackName; });
+  return {
+    album: col.collectionName,
+    artist: col.artistName,
+    genre: col.primaryGenreName || '',
+    artwork: String(col.artworkUrl100 || '').replace(/\/\d+x\d+bb\./, '/600x600bb.'),
+    year: String(col.releaseDate || '').slice(0, 4),
+    trackCount: col.trackCount || tracks.length || '',
+    tracks: tracks,
+    url: String(col.collectionViewUrl || '').split('?')[0]
+  };
+}
+
+/** Spotify'dan gelen albümü Apple'da adla arar; ad ve sanatçı tutmazsa kabul etmez. */
+function appleSearch_(sp) {
+  const term = encodeURIComponent((sp.album + ' ' + sp.artist).slice(0, 100));
+  const countries = ['tr', 'us'];
+  for (let i = 0; i < countries.length; i++) {
+    const d = httpJson_('https://itunes.apple.com/search?term=' + term + '&entity=album&limit=15&country=' + countries[i]);
+    const best = bestMatch_(sp, (d && d.results || []).map(function (r) {
+      return { id: r.collectionId, album: r.collectionName, artist: r.artistName, trackCount: r.trackCount, year: String(r.releaseDate || '').slice(0, 4) };
+    }));
+    if (best) return appleLookup_('id=' + best.id, countries[i]);
+  }
+  return null;
+}
+
+// ----- Spotify -----
+
+function spotifyToken_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('SPOTIFY_CLIENT_ID'), secret = props.getProperty('SPOTIFY_CLIENT_SECRET');
+  if (!id || !secret) return null;
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('spotify_token');
+  if (cached) return cached;
+  const d = httpJson_('https://accounts.spotify.com/api/token', {
+    method: 'post',
+    payload: { grant_type: 'client_credentials' },
+    headers: { Authorization: 'Basic ' + Utilities.base64Encode(id + ':' + secret) }
+  });
+  if (!d || !d.access_token) return null;
+  cache.put('spotify_token', d.access_token, Math.max(60, Math.min(21600, (d.expires_in || 3600) - 120)));
+  return d.access_token;
+}
+
+/** Spotify albümü: önce Web API (UPC dahil), olmazsa herkese açık albüm sayfası. */
+function spotifyAlbum_(id) {
+  const url = 'https://open.spotify.com/album/' + id;
+  const token = spotifyToken_();
+  if (token) {
+    const a = httpJson_('https://api.spotify.com/v1/albums/' + id + '?market=TR', { headers: { Authorization: 'Bearer ' + token } });
+    if (a && a.name) {
+      return {
+        album: a.name,
+        artist: (a.artists || []).map(function (x) { return x.name; }).join(', '),
+        year: String(a.release_date || '').slice(0, 4),
+        trackCount: a.total_tracks || '',
+        upc: a.external_ids && a.external_ids.upc || '',
+        artwork: a.images && a.images[0] ? a.images[0].url : '',
+        tracks: (a.tracks && a.tracks.items || []).map(function (t) { return t.name; }),
+        url: url,
+        viaApi: true
+      };
+    }
+  }
+  // Yedek: albüm sayfasındaki og: etiketleri + oEmbed
+  const out = { album: '', artist: '', year: '', trackCount: '', upc: '', artwork: '', tracks: [], url: url, viaApi: false };
+  const o = httpJson_('https://open.spotify.com/oembed?url=' + encodeURIComponent(url));
+  if (o) { out.album = o.title || ''; out.artwork = o.thumbnail_url || ''; }
+  const page = http_(url, { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'en' } });
+  if (page && page.code === 200) {
+    const meta = function (name) {
+      const m = page.text.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]*)"'));
+      return m ? decodeEntities_(m[1]) : '';
+    };
+    const desc = meta('og:description').split(' · ');          // "Sanatçı · Album · 2024 · 12 songs"
+    if (desc.length >= 3) out.artist = desc[0];
+    out.year = meta('music:release_date').slice(0, 4) || (desc[2] || '').replace(/\D/g, '').slice(0, 4);
+    const songs = (desc[3] || '').match(/(\d+)/);
+    out.trackCount = songs ? +songs[1] : '';
+    out.artwork = meta('og:image') || out.artwork;
+    if (!out.album) out.album = meta('og:title').replace(/^Listen to /, '').replace(/ - (Album|Single|EP|Compilation) by .*$/, '');
+  }
+  return out.album ? out : null;
+}
+
+/** Apple'dan gelen albümün Spotify linki (yalnızca Spotify API varsa). */
+function spotifySearch_(apple) {
+  const token = spotifyToken_();
+  if (!token) return null;
+  const q = encodeURIComponent('album:' + cleanTitle_(apple.album) + ' artist:' + apple.artist);
+  const d = httpJson_('https://api.spotify.com/v1/search?type=album&limit=10&market=TR&q=' + q, { headers: { Authorization: 'Bearer ' + token } });
+  const items = d && d.albums ? d.albums.items : [];
+  const best = bestMatch_(apple, items.map(function (a) {
+    return {
+      url: a.external_urls && a.external_urls.spotify,
+      album: a.name,
+      artist: (a.artists || []).map(function (x) { return x.name; }).join(', '),
+      trackCount: a.total_tracks,
+      year: String(a.release_date || '').slice(0, 4)
+    };
+  }));
+  return best ? { url: best.url, album: best.album, artist: best.artist, year: best.year, trackCount: best.trackCount, tracks: [], artwork: '', viaApi: true } : null;
+}
+
+// ----- eşleştirme -----
+
+/** Ad ve sanatçısı tutan en iyi aday (parça sayısı ve yıl eşitliği öne geçirir). */
+function bestMatch_(target, candidates) {
+  const tName = norm_(cleanTitle_(target.album)), tArtist = norm_(target.artist);
+  let best = null, bestScore = 0;
+  candidates.forEach(function (c) {
+    const n = norm_(cleanTitle_(c.album)), a = norm_(c.artist);
+    const nameScore = n === tName ? 4 : (n && tName && (n.indexOf(tName) >= 0 || tName.indexOf(n) >= 0)) ? 2 : 0;
+    const artistScore = a === tArtist ? 4 : (a && tArtist && (a.indexOf(tArtist) >= 0 || tArtist.indexOf(a) >= 0)) ? 2 : 0;
+    if (!nameScore || !artistScore) return;
+    const score = nameScore + artistScore +
+      (target.trackCount && +c.trackCount === +target.trackCount ? 1 : 0) +
+      (target.year && c.year === target.year ? 1 : 0);
+    if (score > bestScore) { best = c; bestScore = score; }
+  });
+  return best;
+}
+
+/** "GNX - Single", "Blonde (Deluxe Edition)" → "GNX", "Blonde" */
+function cleanTitle_(s) {
+  return String(s || '').replace(/\s+-\s+(Single|EP)$/i, '').replace(/\s*[\(\[][^\)\]]*(edition|deluxe|remaster|version|expanded)[^\)\]]*[\)\]]/ig, '').trim();
+}
+
+function norm_(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/&/g, 'and').replace(/[^a-z0-9Ѐ-ӿ぀-ヿ一-鿿]+/g, ' ').trim();
+}
+
+function decodeEntities_(s) {
+  return String(s).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+}
+
+/** Editörden elle çalıştır: Spotify bağlantısını ve örnek linkleri dener, sonucu Yürütme günlüğüne yazar. */
+function testEnrich() {
+  Logger.log('Spotify API: ' + (spotifyToken_() ? 'bağlı ✓' : 'kimlik bilgisi yok ya da çalışmıyor (yedek yol kullanılacak)'));
+  ['https://music.apple.com/tr/album/gnx/1781316864', 'https://open.spotify.com/album/0hvT3yIEysuuvkK73vgdcW'].forEach(function (l) {
+    const r = enrichLink_(l);
+    Logger.log(l + '\n→ ' + JSON.stringify(Object.assign({}, r, { tracks: (r.tracks || []).length + ' parça' })));
+  });
 }
 
 // ---------- zamanlanmış işler: kilit ve yayın ----------

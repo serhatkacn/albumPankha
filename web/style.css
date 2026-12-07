@@ -161,13 +161,13 @@ textarea { min-height: 70px; resize: vertical; }
 
 .status-row { display: flex; gap: 6px; margin-top: 12px; }
 .status-row .pill { flex: 1; text-align: center; margin: 0; padding: 8px 0; }
-.ratings { display: flex; gap: 6px; margin-top: 4px; }
+.ratings { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .ratings button {
-  flex: 1; font-size: 24px; padding: 6px 0; border: 1px solid #333; background: #151515; border-radius: 4px;
-  filter: grayscale(1) opacity(0.6);
+  display: flex; gap: 10px; align-items: baseline; text-align: left;
+  padding: 9px 10px; border: 1px solid #333; background: #151515; border-radius: 4px; color: #ccc; font-size: 13px;
 }
-.ratings button.on { border-color: var(--green); background: var(--green-bg); filter: none; }
-.rating-label { min-height: 18px; }
+.ratings button .sc { color: var(--yellow); flex: none; }
+.ratings button.on { border-color: var(--green); background: var(--green-bg); color: var(--green); }
 
 /* ---------- bildirim ---------- */
 .toast {

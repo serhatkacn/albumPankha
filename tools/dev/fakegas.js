@@ -1,4 +1,4 @@
-const fs = require('fs'); const vm = require('vm'); const crypto = require('crypto');
+const fs = require('fs'); const vm = require('vm'); const crypto = require('crypto'); const { execFileSync } = require('child_process');
 module.exports = function createEnv(codePath) {
 let fakeNow = null;
 const nowMs = () => fakeNow === null ? Date.now() : fakeNow;
@@ -51,17 +51,38 @@ function fmt(date, tz, f) {
   return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute).replace('ss', p.second);
 }
 const signed = buf => Array.from(buf).map(b => b > 127 ? b - 256 : b);
-const props = {};
+const props = {}; const cache = {}; const fetchLog = [];
 const ctx = {
   Date: FakeDate, Math, JSON, String, Number, Object, Array, Error, console,
   SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => sheets[n] || null, getSpreadsheetTimeZone: () => 'Europe/Istanbul' }), flush() {}, DataValidationCriteria: {} },
   Utilities: {
     formatDate: fmt, sleep() {}, getUuid: () => crypto.randomUUID(),
-    DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
-    computeDigest: (a, s) => signed(crypto.createHash('sha256').update(s, 'utf8').digest()),
+    DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' }, base64Encode: s => Buffer.from(s).toString('base64'), Charset: { UTF_8: 'utf8' },
+    computeDigest: (a, s) => signed(crypto.createHash(a).update(s, 'utf8').digest()),
     computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', k).update(v, 'utf8').digest()),
   },
   Session: { getScriptTimeZone: () => 'Europe/Istanbul' },
+  // Gerçek internet isteği (curl ile, Apps Script gibi senkron). fetchLog testlerde kontrol için.
+  UrlFetchApp: { fetch(url, o = {}) {
+    fetchLog.push(url);
+    const args = ['-s', '-m', '20', '-D', '-', '-o', '-'];
+    if (o.followRedirects !== false) args.push('-L');
+    Object.entries(o.headers || {}).forEach(([k, v]) => args.push('-H', k + ': ' + v));
+    if ((o.method || 'get').toLowerCase() === 'post') {
+      args.push('-X', 'POST');
+      if (o.payload && typeof o.payload === 'object') Object.entries(o.payload).forEach(([k, v]) => args.push('--data-urlencode', k + '=' + v));
+      else if (o.payload) args.push('--data', String(o.payload));
+    }
+    args.push(url);
+    const raw = execFileSync('curl', args, { maxBuffer: 20e6 }).toString('utf8');
+    // son başlık bloğunu ayır (yönlendirmelerde birden fazla olur)
+    let rest = raw, head = '';
+    while (/^HTTP\/[\d.]+ \d+/.test(rest)) { const i = rest.indexOf('\r\n\r\n'); if (i < 0) break; head = rest.slice(0, i); rest = rest.slice(i + 4); }
+    const code = +(head.match(/^HTTP\/[\d.]+ (\d+)/) || [0, 0])[1];
+    const headers = {}; head.split('\r\n').slice(1).forEach(l => { const j = l.indexOf(':'); if (j > 0) headers[l.slice(0, j).trim()] = l.slice(j + 1).trim(); });
+    return { getResponseCode: () => code, getContentText: () => rest, getHeaders: () => headers };
+  } },
+  CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
@@ -72,5 +93,5 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(codePath,'utf8'), ctx);
 
 
-return { ctx, sheets, setNow(ms) { fakeNow = ms; } };
+return { ctx, sheets, props, cache, fetchLog, setNow(ms) { fakeNow = ms; } };
 };

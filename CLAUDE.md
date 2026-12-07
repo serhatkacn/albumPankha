@@ -77,14 +77,15 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 - Tek kaynak iTunes/Apple kataloğu: album, artist, genre (`primaryGenreName`), artwork, release_year, track_count, parça listesi (fav_track için açılır liste).
 - Apple Music linki → albüm ID → `itunes.apple.com/lookup?id=…&entity=song`.
-- Spotify linki → Spotify Web API'den albümün UPC'si (`external_ids.upc`) → `itunes.apple.com/lookup?upc=…`. Spotify kimlik bilgileri yoksa ya da çalışmazsa: Spotify oEmbed'den albüm adı + Odesli/iTunes Search ile eşleştirme.
-- Odesli ile diğer platformun linki bulunur; apple_url ve spotify_url ikisi de doldurulur. Kullanıcıya kendi platformundaki link gösterilir (Users.platform).
+- Spotify linki → Spotify Web API'den albümün UPC'si (`external_ids.upc`) → `itunes.apple.com/lookup?upc=…`. Spotify kimlik bilgileri yoksa ya da çalışmazsa: Spotify oEmbed + herkese açık albüm sayfasının og: etiketleri (ad, sanatçı, yıl, parça sayısı) → iTunes Search ile ad+sanatçı eşleştirme (`bestMatch_`).
+- enrich sonuçları CacheService'te 6 saat saklanır. Parça listesi sheet'e yazılmaz; detay ekranı gerektiğinde enrich'i yeniden çağırır.
+- Odesli (song.link) herkese açık API'si 2026'da kapandı (`PUBLIC_API_ACCESS_DEPRECATED`), kullanılmaz. Diğer platformun linki: Spotify linkinde Apple, UPC ya da adla iTunes aramasıyla; Apple linkinde Spotify, Spotify Search API ile (yalnızca kimlik bilgisi varsa). Bulunamazsa ön yüz o platformda arama linki gösterir. Kullanıcıya kendi platformundaki link gösterilir (Users.platform).
 - Tür: Apple'ın verdiği tür adı aynen yazılır, sadeleştirme/eşleme YOK. Genres'te olmayan yeni bir tür gelirse type = Apple ile listeye eklenir.
 - Spotify Client ID/Secret Apps Script'in Script Properties'inde durur; asla repoya ya da ön yüze girmez. Hesap sahibinde Premium var (2026 Development Mode şartı).
 
 ## Ekranlar (alt menüde 3 sekme)
 
-1. 🎧 **Bu Hafta:** aşamaya göre değişir (Planla / Dinle / Son işaretleme). Link yapıştır → kapaklı kart. Karta dokun → Done; isteğe bağlı 5 emojili puan. Üstte herkesin ilerlemesi (Deniz 2/3).
+1. 🎧 **Bu Hafta:** aşamaya göre değişir (Planla / Dinle / Son işaretleme). Link yapıştır → kapaklı kart. Karta dokun → Done; isteğe bağlı puan: Ratings sekmesindeki ifadeler alt alta liste olarak (emoji YOK), kartta da ifade yazar. Favori parça, linkten gelen parça listesinden seçilir. Üstte herkesin ilerlemesi (Deniz 2/3).
 2. 📢 **Sonuçlar:** varsayılan geçen hafta; hafta seçiciyle eski karneler; Paylaş düğmesi.
 3. 📚 **Arşiv:** herkesin tüm kayıtları; kapak grid ↔ liste; arama kutusu (albüm/sanatçı).
    - Sırala (artan/azalan): dinleme tarihi, kayıt tarihi (created_at), hafta, puan, çıkış yılı, albüm A-Z, sanatçı A-Z, tür.
@@ -107,6 +108,7 @@ Görsel stil referansı: https://punktirha.com.tr (terminal + VHS havası; logo/
 ## Geliştirme araçları (yayına girmez)
 
 - `node tools/dev/test-backend.js`: Code.gs'i sahte Apps Script ortamında uçtan uca test eder (gerçek sheet'e dokunmaz).
+- `node tools/dev/test-enrich.js`: linkten doldurmayı gerçek iTunes/Spotify'a giderek test eder (Spotify API için `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` ortam değişkenleri).
 - `node tools/dev/server.js`: web/'i sunar, `/api`'yi sahte sheet üzerinde Code.gs ile cevaplar. Aç: `http://localhost:8787/index.html?api=/api` (`?api=` sekme kapanana kadar hatırlanır). `/__time?t=ISO&tick=1` sahte saati ayarlar ve tetikleyiciyi çalıştırır, `/__sheet` sahte sheet'i gösterir.
 - `node tools/make-icons.js`: web/icons/ simgelerini yeniden çizer.
 - Canlı /exec linki `web/api.js` içindeki `API_URL`'de.
