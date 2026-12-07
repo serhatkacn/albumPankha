@@ -90,6 +90,14 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 Tasarım: koyu tema, büyük kapaklar, zorunlu alan yalnızca link, "heves kırmayan" sade akış. Kodlamadan önce ekranların taslağını göster.
 
+Görsel stil referansı: https://punktirha.com.tr (terminal + VHS havası; logo/içerik kopyalanmaz, yalnızca stil):
+- Zemin `#0a0a0c`, üst bar `#121216`, kart `#111` + `1px solid #333`, radius 4–8px.
+- Yazı tipi JetBrains Mono (Google Fonts), her yerde monospace.
+- Neon yeşil `#00ff66` (vurgu, Done, ilerleme; hafif `text-shadow`/`box-shadow` parıltı), sarı `#ffea00` (başlık, sanatçı adı), soluk gri `#8a8a9e` (ikincil bilgi).
+- Bilgi kutuları yeşil kesikli çerçeve (`1px dashed`), etiketler `[PLAN AÇIK]`, eylemler `> ...` biçiminde.
+- Alt menü VHS kaset çalar düğmeleri gibi (seçili olan yeşil çerçeveli).
+- Albüm kartında kapak + albüm + sanatçı + yıl · tür + parça sayısı; detayda ayrıca aynı albümü dinleyen arkadaşlar.
+
 ## Yol haritası
 
 - [x] Adım 1: Sheet şema v4
