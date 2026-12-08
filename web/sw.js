@@ -1,10 +1,10 @@
 // Çevrimdışı destek: uygulamanın kendi dosyaları telefonda saklanır, AlbumLog internetsiz de açılır.
 // Google'daki sunucuya giden istekler asla saklanmaz (doğrudan ağa gider).
 // Dosyalar değişince CACHE adındaki sürümü artır.
-const CACHE = 'albumlog-v6';
+const CACHE = 'albumlog-v7';
 const SHELL = [
   './', 'index.html', 'style.css', 'api.js', 'app.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'apple-touch-icon.png',
 ];
 
 self.addEventListener('install', e => {

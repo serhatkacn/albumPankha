@@ -65,4 +65,5 @@ fs.writeFileSync(path.join(out, 'icon-192.png'), png(192, vinyl(0.86)));
 fs.writeFileSync(path.join(out, 'icon-512.png'), png(512, vinyl(0.86)));
 fs.writeFileSync(path.join(out, 'icon-maskable-512.png'), png(512, vinyl(0.62)));
 fs.writeFileSync(path.join(out, 'apple-touch-icon.png'), png(180, vinyl(0.8)));
+fs.copyFileSync(path.join(out, 'apple-touch-icon.png'), path.join(out, '..', 'apple-touch-icon.png'));   // iPhone kök dizinde de arar
 console.log('Simgeler yazıldı:', out);
