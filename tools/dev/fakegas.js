@@ -19,11 +19,14 @@ function mkSheet(rows, formulaCols) {
       vals.forEach((row, i) => row.forEach((v, j) => {
         const rr = r - 1 + i, cc = c - 1 + j;
         if (s.formulaCols.includes(cc + 1) && rr > 0) throw new Error('WROTE INTO FORMULA COLUMN ' + (cc + 1));
+        if (s.validate && rr > 0) s.validate(cc + 1, v);
         while (s.data.length <= rr) s.data.push([]);
         s.data[rr][cc] = v; s.writes++;
       }));
     },
-    setNumberFormat: () => {}
+    setNumberFormat: () => {},
+    setValue: (v) => { while (s.data.length < r) s.data.push([]); s.data[r - 1][c - 1] = v; },
+    clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const row = s.data[r - 1 + i]; if (row) row[c - 1 + j] = ''; } }
   });
   s.deleteRow = (n) => { s.data.splice(n - 1, 1); };
   return s;

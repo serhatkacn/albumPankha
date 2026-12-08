@@ -142,8 +142,14 @@ function tokenKey_() {
 function activeUsers_(t) {
   const out = [];
   t.rows.forEach(function (r, i) {
-    const name = String(get_(t, r, 'name')).trim();
+    const raw = String(get_(t, r, 'name'));
+    const name = raw.trim();
     if (!name) return;
+    // Elle girilen adın başında/sonunda boşluk varsa düzelt; yoksa Logs'taki açılır liste adı reddeder.
+    if (raw !== name) {
+      t.sheet.getRange(i + 2, t.col.name + 1).setValue(name);
+      r[t.col.name] = name;
+    }
     out.push({
       rowNum: i + 2,
       name: name,
@@ -1086,8 +1092,18 @@ function writeCells_(t, rowNum, obj) {
   cols.forEach(function (c) { t.rows[idx][c.i] = c.v; });
 }
 
+/** Yeni satır ekler. Yazma yarıda kalırsa (ör. veri doğrulama reddi) satırı temizler, yarım kayıt bırakmaz. */
 function appendRow_(t, obj) {
-  writeCells_(t, t.rows.length + 2, obj);
+  const rowNum = t.rows.length + 2;
+  try {
+    writeCells_(t, rowNum, obj);
+  } catch (e) {
+    Object.keys(obj).forEach(function (k) {
+      if (k in t.col && !t.formula[k]) t.sheet.getRange(rowNum, t.col[k] + 1).clearContent();
+    });
+    t.rows.length = rowNum - 2;
+    throw new Error('Kayıt sheet\'e yazılamadı: ' + (e && e.message ? e.message : e));
+  }
 }
 
 function findRow_(t, key, value) {

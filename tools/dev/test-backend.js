@@ -24,11 +24,14 @@ function mkSheet(rows, formulaCols) {
       vals.forEach((row, i) => row.forEach((v, j) => {
         const rr = r - 1 + i, cc = c - 1 + j;
         if (s.formulaCols.includes(cc + 1) && rr > 0) throw new Error('WROTE INTO FORMULA COLUMN ' + (cc + 1));
+        if (s.validate && rr > 0) s.validate(cc + 1, v);
         while (s.data.length <= rr) s.data.push([]);
         s.data[rr][cc] = v; s.writes++;
       }));
     },
-    setNumberFormat: () => {}
+    setNumberFormat: () => {},
+    setValue: (v) => { while (s.data.length < r) s.data.push([]); s.data[r - 1][c - 1] = v; },
+    clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const row = s.data[r - 1 + i]; if (row) row[c - 1 + j] = ''; } }
   });
   s.deleteRow = (n) => { s.data.splice(n - 1, 1); };
   return s;
@@ -178,4 +181,26 @@ r = post({ ...D, action: 'getArchive', filter: { user: 'ege' } }); assert.ok(r.l
 r = post({ ...D, action: 'updateLog', log_id: a1, changes: { status: 'Done' } }); assert.ok(r.ok);
 ctx.tick();
 assert.strictEqual(sheets.Weeks.data.filter(r => r[0] === '50/26').length, 1);
+// ---- Users'ta adın başında boşluk varken (" Sila") albüm eklemek ----
+// Gerçek sheet'teki gibi: Logs.user açılır listesi yalnızca Users'taki adı birebir kabul eder.
+sheets.Users.data.push([' Sila', 'Spotify', 'Yes', '', '', '']);
+sheets.Logs.validate = (col, v) => {
+  if (col === 2 && !sheets.Users.data.slice(1).some(u => u[0] === v)) throw new Error('veri doğrulama: ' + v);
+};
+const sila = post({ action: 'setPassword', user: 'Sila', password: 'sila1' });
+assert.ok(sila.ok, JSON.stringify(sila));
+assert.ok(sheets.Users.data.some(u => u[0] === 'Sila'), 'Users adı kırpılmalı');
+const logsBefore = sheets.Logs.data.length;
+r = post({ user: 'Sila', token: sila.token, action: 'addLog', album: 'Test', in_plan: 'No', week: '51/26' });
+assert.ok(r.ok, JSON.stringify(r));
+// Doğrulama yine de reddederse yarım satır kalmamalı
+sheets.Logs.validate = (col) => { if (col === 2) throw new Error('veri doğrulama'); };
+const lastRow = sheets.Logs.getLastRow();
+r = post({ user: 'Sila', token: sila.token, action: 'addLog', album: 'Test2', in_plan: 'No', week: '51/26' });
+assert.strictEqual(r.ok, false); assert.ok(/yazılamadı/.test(r.error), r.error);
+assert.strictEqual(sheets.Logs.getLastRow(), lastRow, 'yarım satır kalmamalı');
+sheets.Logs.validate = null;
+r = post({ user: 'Sila', token: sila.token, action: 'addLog', album: 'Test3', in_plan: 'No', week: '51/26' });
+assert.ok(r.ok, JSON.stringify(r));
+assert.strictEqual(sheets.Logs.data[sheets.Logs.getLastRow() - 1][1], 'Sila');
 console.log('ALL TESTS PASSED');
