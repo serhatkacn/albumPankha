@@ -34,6 +34,10 @@ button { cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 8px; color: var(--yellow); font-size: 18px; font-weight: 700; letter-spacing: -1px; }
 .brand img { display: block; border-radius: 50%; filter: drop-shadow(0 0 4px rgba(0, 255, 102, 0.45)); }
 .ghost { background: none; border: 0; color: var(--muted); padding: 4px 0; }
+/* uzun isimler: üst barda "…" ile kısalır, başka her yerde kutunun içinde alt satıra geçer */
+#menuBtn { display: flex; gap: 0.6ch; max-width: 55%; white-space: nowrap; }
+#meName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+main, .sheet-body, .toast { overflow-wrap: anywhere; }
 
 main { padding: 14px 16px calc(90px + var(--safe-b)); max-width: 640px; margin: 0 auto; }
 
@@ -178,6 +182,7 @@ table.report { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.report th { color: var(--muted); font-weight: 400; text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 table.report td { text-align: right; padding: 7px 4px; border-bottom: 1px solid var(--line-soft); }
 table.report th:first-child, table.report td:first-child { text-align: left; }
+table.report th:not(:first-child), table.report td:not(:first-child) { white-space: nowrap; overflow-wrap: normal; width: 1%; }
 table.report tr.me td:first-child { color: var(--yellow); }
 .pill[disabled] { opacity: 0.35; }
 input[type=search] { -webkit-appearance: none; }
