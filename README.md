@@ -43,7 +43,7 @@ Uygulama güncellenince yeni hâli için uygulamayı tamamen kapatıp (uygulama 
 
 **Albüm eklemek:** Spotify ya da Apple Music'te albümü aç → Paylaş → Bağlantıyı kopyala → uygulamada **+ ALBÜM EKLE** (kilitten sonra **+ BONUS ALBÜM**) → linki yapıştır. Kapak, sanatçı, tür, yıl ve parça sayısı kendiliğinden gelir.
 
-**Bitirince:** albüm kartına dokun → **done**. Puan ve favori parça isteğe bağlı.
+**Bitirince:** albüm kartına dokun → **done**. Puan (5 yıldız, buçuklu: yıldızın sol yarısına dokunmak buçuk verir) ve favori parça isteğe bağlı.
 
 **Karnede:**
 - 🏆 En çok bitiren: plan içi + bonus toplamı

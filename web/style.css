@@ -173,13 +173,17 @@ textarea { min-height: 70px; resize: vertical; }
 
 .status-row { display: flex; gap: 6px; margin-top: 12px; }
 .status-row .pill { flex: 1; text-align: center; margin: 0; padding: 8px 0; }
-.ratings { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-.ratings button {
-  display: flex; gap: 10px; align-items: baseline; text-align: left;
-  padding: 9px 10px; border: 1px solid #333; background: #151515; border-radius: 4px; color: #ccc; font-size: 13px;
+.stars { color: var(--green); text-shadow: var(--green-glow); letter-spacing: 1px; white-space: nowrap; font-family: system-ui, sans-serif; }
+.album .stars { display: block; margin-top: 2px; font-size: 13px; }
+.star-pick {
+  display: inline-flex; gap: 6px; margin-top: 6px; padding: 4px 0;
+  cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent;
 }
-.ratings button .sc { color: var(--yellow); flex: none; }
-.ratings button.on { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+.star-pick:focus-visible { outline: 1px dashed var(--green); outline-offset: 4px; }
+.star-pick .star { position: relative; display: block; font-size: 42px; line-height: 1; color: #333; font-family: system-ui, sans-serif; }
+.star-pick .fill { position: absolute; left: 0; top: 0; width: 0; overflow: hidden; color: var(--green); text-shadow: var(--green-glow); }
+.star-info { display: flex; align-items: center; gap: 12px; margin-top: 4px; font-size: 13px; }
+.star-info .link-btn { padding: 0; font-size: 12px; }
 
 /* karne tablosu */
 table.report { width: 100%; border-collapse: collapse; font-size: 13px; }

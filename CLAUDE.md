@@ -37,7 +37,7 @@ iTunes Lookup/Search API · Spotify Web API (yalnızca UPC için) · Odesli (son
 | Weeks | week, album_of_week, artist, finishers, tie_count, most_done, best_hit, missed, no_goal, published_at |
 | Users | name, platform (Spotify/Apple Music), active, joined_week, **total_logs** (formül), password_hash |
 | Genres | genre, type (Apple/Custom), added_by, note, **used_count** (formül) |
-| Ratings | rating_label, score, **count** (formül) |
+| Ratings | rating_label (★★★½ gibi), score (0.5–5), **count** (formül) |
 | Settings | key, value, description |
 
 - `week`: metin, `WW/YY` (ör. `50/26`), ISO haftası, hafta pazartesi başlar. Sheets'e yazarken metin olarak yaz (sütun TEXT biçiminde; gerekirse başına `'`).
@@ -60,6 +60,7 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 - Hedef = o haftaya planlanan (in_plan = Yes) albüm sayısı. Ayrı sayı girilmez. Kilit anında Goals.target'a dondurulur.
 - Done saymak için puan zorunlu değil.
+- Puan Letterboxd gibi: 5 yıldız, buçuklu (0.5–5). Logs.rating'de sayı durur. Sunucu eski ifade ("dinlenir") gelirse Ratings'teki score'una çevirir.
 - Plan dışı bitirilen albüm bonus: hedefi etkilemez, "en çok bitiren"e sayılır.
 - Geçmişe dönük kayıt her zaman serbest ama yayınlanmış karneyi değiştirmez (yalnızca arşiv/istatistikte görünür). Albüm, ait olduğu haftaya sayılır; uygulama gelecekteki tarihlerde ve hafta dışına düşen tarihlerde uyarır.
 - Kilitleme ve yayınlama Apps Script zamanlanmış tetikleyicileriyle (time-driven trigger) yapılır; tetikleyici sık çalışıp Settings'teki anı kontrol eder.
@@ -85,11 +86,11 @@ Settings değerleri `gün saat` biçiminde; gün 1 = haftanın pazartesisi, 7 = 
 
 ## Ekranlar (alt menüde 3 sekme)
 
-1. 🎧 **Bu Hafta:** aşamaya göre değişir (Planla / Dinle / Son işaretleme). Link yapıştır → kapaklı kart. Karta dokun → Done; isteğe bağlı puan: Ratings sekmesindeki ifadeler alt alta liste olarak (emoji YOK), kartta da ifade yazar. Favori parça, linkten gelen parça listesinden seçilir. Üstte herkesin ilerlemesi (Deniz 2/3).
+1. 🎧 **Bu Hafta:** aşamaya göre değişir (Planla / Dinle / Son işaretleme). Link yapıştır → kapaklı kart. Karta dokun → Done; isteğe bağlı puan: 5 yıldızlı seçici (yarım yıldız = sol yarı, kaydırarak seçilir, aynı puana tekrar dokununca silinir), kartta ★★★½ yazar. Favori parça, linkten gelen parça listesinden seçilir. Üstte herkesin ilerlemesi (Deniz 2/3).
 2. 📢 **Sonuçlar:** varsayılan geçen hafta; hafta seçiciyle eski karneler; Paylaş düğmesi.
 3. 📚 **Arşiv:** herkesin tüm kayıtları; kapak grid ↔ liste; arama kutusu (albüm/sanatçı).
    - Sırala (artan/azalan): dinleme tarihi, kayıt tarihi (created_at), hafta, puan, çıkış yılı, albüm A-Z, sanatçı A-Z, tür.
-   - Filtre: kişi, tür, durum, plan içi/bonus, puan (puansız dahil), hafta aralığı, dinleme tarihi aralığı, çıkış yılı aralığı.
+   - Filtre: kişi, tür, durum, plan içi/bonus, puan (en az X yıldız: ★5, ★4+ … ★1+, puansız), hafta aralığı, dinleme tarihi aralığı, çıkış yılı aralığı.
    - Filtre ve sıralama tarayıcıda yapılır (getArchive tüm kayıtları bir kez getirir); seçimler hatırlanır. Aktif filtreler silinebilir etiket olarak üstte görünür.
    - Bu Hafta ekranındaki kartlar da sıralanabilir (eklenme, sanatçı, durum).
    - Her kayıtta kayıt tarihi (created_at) ve dinleme tarihi (listened_date) görünür.

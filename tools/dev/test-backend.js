@@ -136,6 +136,15 @@ r = post({ ...D, action: 'addLog', in_plan: 'Yes', album: 'Eski hafta', week: '4
 r = post({ ...D, action: 'addLog', in_plan: 'Yes' }); assert.strictEqual(r.ok, false);
 r = post({ ...D, action: 'addLog', in_plan: 'Yes', album: 'z', rating: 'süper' }); assert.strictEqual(r.ok, false);
 r = post({ ...D, action: 'updateLog', log_id: d2, changes: { status: 'Done', rating: 'dinlenir', fav_track: 'T' } }); assert.ok(r.ok, r.error); assert.strictEqual(r.log.listened_date, '2026-12-07');
+assert.strictEqual(r.log.rating, 4); // eski ifade yıldıza çevrilir
+// yıldız puanı: 0.5–5, buçuklu
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: 3.5 } }); assert.ok(r.ok, r.error); assert.strictEqual(r.log.rating, 3.5);
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: '4,5' } }); assert.ok(r.ok, r.error); assert.strictEqual(r.log.rating, 4.5);
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: 3.3 } }); assert.strictEqual(r.ok, false);
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: 6 } }); assert.strictEqual(r.ok, false);
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: '' } }); assert.ok(r.ok, r.error); assert.strictEqual(r.log.rating, '');
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: 0.5 } }); assert.ok(r.ok, r.error); assert.strictEqual(r.log.rating, 0.5);
+r = post({ ...D, action: 'updateLog', log_id: d2, changes: { rating: 'dinlenir' } }); assert.ok(r.ok, r.error);
 r = post({ ...E, action: 'updateLog', log_id: e1, changes: { status: 'Done' } }); assert.ok(r.ok, r.error);
 r = post({ ...D, action: 'getWeek' }); assert.ok(r.ok);
 console.log('progress', r.progress);

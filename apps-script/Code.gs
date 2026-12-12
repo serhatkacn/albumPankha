@@ -315,8 +315,9 @@ function addLog_(body, me) {
   if (!fields.link && !fields.album) return { ok: false, error: 'Link ya da albüm adı gerekli.' };
   const status = body.status ? String(body.status) : (inPlan ? 'Planned' : 'Done');
   if (STATUSES.indexOf(status) < 0) return { ok: false, error: 'Geçersiz durum: ' + status };
-  const ratingErr = checkRating_(fields.rating);
-  if (ratingErr) return { ok: false, error: ratingErr };
+  const rating = normRating_(fields.rating);
+  if (rating.error) return { ok: false, error: rating.error };
+  if (fields.rating !== undefined) fields.rating = rating.value;
   fields.listened_date = listened || (status === 'Done' && week === current ? fmtWall_(now, false) : '');
 
   return withLock_(function () {
@@ -396,8 +397,9 @@ function updateLog_(body, me) {
       if (STATUSES.indexOf(String(changes.status)) < 0) return { ok: false, error: 'Geçersiz durum: ' + changes.status };
       out.status = String(changes.status);
     }
-    const ratingErr = checkRating_(out.rating);
-    if (ratingErr) return { ok: false, error: ratingErr };
+    const rating = normRating_(out.rating);
+    if (rating.error) return { ok: false, error: rating.error };
+    if (out.rating !== undefined) out.rating = rating.value;
 
     if (out.listened_date !== undefined && out.listened_date !== '') {
       const d = cleanDate_(out.listened_date);
@@ -452,11 +454,22 @@ function checkWeek_(week, inPlan, s, now) {
   return '';
 }
 
-function checkRating_(rating) {
-  if (rating === undefined || rating === '') return '';
+/**
+ * Puan: 0.5 ile 5 arası, buçuklu yıldız (Letterboxd gibi). Boş = puansız.
+ * Eski sürümden kalan ifade ("dinlenir") gelirse Ratings sekmesindeki karşılığına çevrilir.
+ */
+function normRating_(rating) {
+  if (rating === undefined) return { value: undefined };
+  if (rating === '' || rating === null || Number(rating) === 0) return { value: '' };
+  const n = Number(String(rating).replace(',', '.'));
+  if (!isNaN(n)) {
+    if (n >= 0.5 && n <= 5 && Math.round(n * 2) === n * 2) return { value: n };
+    return { error: 'Puan 0,5 ile 5 arasında, buçuklu olmalı.' };
+  }
   const t = table_('Ratings');
-  const ok = t.rows.some(function (r) { return String(get_(t, r, 'rating_label')) === String(rating); });
-  return ok ? '' : 'Bilinmeyen puan: ' + rating;
+  const hit = t.rows.filter(function (r) { return String(get_(t, r, 'rating_label')) === String(rating); })[0];
+  const score = hit ? Number(get_(t, hit, 'score')) : NaN;
+  return score >= 0.5 && score <= 5 ? { value: score } : { error: 'Bilinmeyen puan: ' + rating };
 }
 
 function ensureGoal_(week, user, stamp) {
